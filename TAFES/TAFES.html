@@ -1,0 +1,2263 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>АКФП — Абсолютный Конечный Финальный Приговор (3D Horror Adventure OS)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #050302; font-family: 'Courier New', monospace; color: #d2b48c;
+    touch-action: none;
+  }
+
+  /* 3D СЦЕНА СВОБОДНОГО ПУТЕШЕСТВИЯ (ЛАБИРИНТ) */
+  #viewport {
+    position: fixed; inset: 0;
+    perspective: 440px;
+    perspective-origin: 50% 50%;
+    overflow: hidden;
+    background: #070403;
+  }
+  #world {
+    position: absolute; inset: 0;
+    transform-style: preserve-3d;
+    will-change: transform;
+  }
+  .voxel-wall {
+    position: absolute;
+    left: 50%; top: 50%;
+    background-color: #6e4f2a;
+    background-image:
+      repeating-linear-gradient(0deg, rgba(20,11,4,0.65) 0 2px, transparent 2px 16px),
+      repeating-linear-gradient(90deg, rgba(130,95,50,0.35) 0 18px, rgba(45,28,12,0.45) 18px 36px);
+    box-shadow: inset 0 0 28px rgba(0,0,0,0.85);
+    image-rendering: pixelated;
+    transform-origin: center;
+  }
+  .sky-patch {
+    position: absolute;
+    background: #7ea8db;
+    opacity: 0.8;
+    pointer-events: none;
+    transition: background 1.2s, opacity 1.2s;
+  }
+  .sky-patch.night {
+    background: #0a1024;
+    opacity: 0.95;
+  }
+  .sky-patch.dawn {
+    background: #c96b4b;
+  }
+  .sky-patch.day {
+    background: #7ea8db;
+  }
+
+  /* 3D-ОБЪЕКТЫ */
+  .obj-3d {
+    position: absolute; left: 50%; top: 50%;
+    transform-style: preserve-3d;
+    pointer-events: none;
+    z-index: 200;
+  }
+  .grandpa {
+    width: 64px; height: 118px;
+    background: linear-gradient(180deg, #d9c4a3 0%, #c9b18d 28%, #6d4c2f 30%, #51361f 100%);
+    border: 2px solid #2f1f10;
+    box-shadow: 0 0 22px rgba(0,0,0,0.9), inset 0 0 10px rgba(0,0,0,0.5);
+    border-radius: 6px 6px 2px 2px;
+  }
+  .grandpa::before {
+    content: "";
+    position: absolute; left: 14px; top: 11px;
+    width: 6px; height: 6px; background: #140d08; border-radius: 50%;
+    box-shadow: 22px 0 0 #140d08;
+  }
+  .grandpa::after {
+    content: "";
+    position: absolute; left: 18px; top: 25px;
+    width: 26px; height: 7px; background: #cfc6b8; border-radius: 2px;
+  }
+  .mitten {
+    width: 46px; height: 56px;
+    background: linear-gradient(145deg, #7a2320 0%, #4f1513 60%, #2b0a09 100%);
+    border: 2px solid #1e0706;
+    border-radius: 20px 20px 12px 12px;
+    box-shadow: 0 0 18px rgba(120,20,10,0.7);
+    position: relative;
+  }
+  .mitten::after {
+    content: "";
+    position: absolute; right: -10px; top: 14px;
+    width: 16px; height: 22px; background: #5c1916;
+    border: 2px solid #1e0706; border-radius: 10px;
+  }
+  .berry {
+    width: 26px; height: 26px; border-radius: 50%;
+    border: 2px solid rgba(0,0,0,0.6);
+    box-shadow: 0 0 12px rgba(0,0,0,0.8);
+  }
+  .berry.raspberry { background: radial-gradient(circle at 35% 35%, #e05a8a, #8e1f4c); }
+  .berry.strawberry { background: radial-gradient(circle at 35% 35%, #ef4b3c, #8f1510); }
+
+  /* ЯЙЦЕ-СУЩЕСТВО (как на картинке) */
+  .egg-creature {
+    width: 58px; height: 74px;
+    background: radial-gradient(circle at 38% 28%, #f7ede0 0%, #d8c4ac 48%, #9b8268 100%);
+    border-radius: 50% 50% 46% 46% / 60% 60% 40% 40%;
+    border: 2px solid #4b3826;
+    box-shadow: 0 0 20px rgba(0,0,0,0.85);
+    position: relative;
+  }
+  .egg-creature::before {
+    content: "";
+    position: absolute; left: 17px; top: 22px;
+    width: 5px; height: 5px; background: #1c120b; border-radius: 50%;
+    box-shadow: 18px 0 0 #1c120b;
+  }
+  .egg-creature::after {
+    content: "";
+    position: absolute; left: 50%; top: 31px; transform: translateX(-50%);
+    width: 12px; height: 5px; background: #3a2416; border-radius: 50%;
+    box-shadow: 0 14px 0 -1px #2b1a0f;
+  }
+  .egg-legs {
+    position: absolute; bottom: -14px; left: 12px; width: 34px; height: 14px;
+    display: flex; justify-content: space-between;
+  }
+  .egg-legs span {
+    width: 9px; height: 14px; background: #d4bfa6;
+    border: 2px solid #4b3826; border-radius: 0 0 4px 4px;
+  }
+
+  /* АТМОСФЕРА / ДЕНЬ-НОЧЬ */
+  #daynight-overlay {
+    position: fixed; inset: 0; pointer-events: none; z-index: 9;
+    background: rgba(0,0,0,0.15);
+    transition: background 1.5s;
+  }
+  #fog {
+    position: fixed; inset: 0; pointer-events: none; z-index: 10;
+    background: radial-gradient(circle at 50% 48%, rgba(20,12,5,0.05) 0%, rgba(5,3,1,0.88) 72%, #000 100%);
+  }
+  #vignette {
+    position: fixed; inset: 0; pointer-events: none; z-index: 12;
+    box-shadow: inset 0 0 140px 55px rgba(0,0,0,0.96);
+  }
+  #scanlines {
+    position: fixed; inset: 0; pointer-events: none; z-index: 14; opacity: 0.14;
+    background: repeating-linear-gradient(0deg, rgba(0,0,0,0.5) 0 1px, transparent 1px 3px);
+  }
+
+  /* HUD */
+  #hud-pos {
+    position: fixed; top: 6px; left: 6px; z-index: 30;
+    background: rgba(0,0,0,0.72); padding: 2px 6px;
+    font-size: 11px; color: #f4f1ea; letter-spacing: 0.4px;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  #rec-pill {
+    position: fixed; top: 36px; left: 12px; z-index: 30;
+    width: 108px; height: 42px; border-radius: 22px;
+    background: rgba(34,34,38,0.78);
+    display: flex; align-items: center; padding: 0 10px; gap: 8px;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  #rec-dot {
+    width: 22px; height: 22px; border-radius: 50%;
+    background: #422826; display: flex; align-items: center; justify-content: center;
+  }
+  #rec-dot::after {
+    content: ""; width: 8px; height: 8px; background: #7d3530; border-radius: 2px;
+  }
+  #rec-time { font-size: 13.5px; color: #c2beb8; letter-spacing: 0.5px; }
+
+  #top-btns {
+    position: fixed; top: 5px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 4px; z-index: 35;
+  }
+  .mc-btn {
+    width: 34px; height: 28px;
+    background: rgba(72,72,76,0.82); border: 2px solid #2a2a2c; border-radius: 3px;
+    display: flex; align-items: center; justify-content: center;
+    color: #dcdcdc; font-size: 13px; font-weight: bold; cursor: pointer;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,0.14);
+  }
+  .mc-btn:active { background: rgba(115,115,120,0.95); }
+
+  /* D-PAD */
+  #dpad {
+    position: fixed; left: 12px; bottom: 96px; z-index: 32;
+    width: 150px; height: 150px;
+    display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(3, 44px);
+    gap: 6px; opacity: 0.86;
+  }
+  .dbtn {
+    background: rgba(82,82,86,0.72); border: 2px solid #2b2b2d; border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    color: #1c1c1c; font-size: 19px; cursor: pointer;
+    box-shadow: inset 0 2px 0 rgba(255,255,255,0.18), inset 0 -2px 0 rgba(0,0,0,0.45);
+  }
+  .dbtn:active { background: rgba(135,135,140,0.92); }
+  #dpad .up { grid-column: 2; grid-row: 1; }
+  #dpad .left { grid-column: 1; grid-row: 2; }
+  #dpad .down { grid-column: 2; grid-row: 2; }
+  #dpad .right { grid-column: 3; grid-row: 2; }
+  #dpad .sprint { grid-column: 2; grid-row: 3; font-size: 11px; color: #111; }
+
+  /* ПРЫЖОК */
+  #jump-btn {
+    position: fixed; right: 16px; bottom: 112px; z-index: 32;
+    width: 58px; height: 46px;
+    background: rgba(92,92,96,0.78); border: 2px solid #2c2c2e; border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px; color: #1c1c1c; cursor: pointer;
+    box-shadow: inset 0 2px 0 rgba(255,255,255,0.2), inset 0 -2px 0 rgba(0,0,0,0.5);
+  }
+  #jump-btn:active { background: rgba(140,140,145,0.95); }
+
+  /* ЗОНА ОБЗОРА */
+  #touch-look-zone {
+    position: fixed; inset: 0; z-index: 20;
+    display: none; touch-action: none; cursor: grab;
+  }
+  #touch-look-zone.active { display: block; }
+
+  /* КУРСОР */
+  #cursor-reticle {
+    position: fixed; z-index: 45; width: 18px; height: 18px;
+    border: 2px solid rgba(210, 180, 140, 0.75);
+    border-radius: 50%; pointer-events: none;
+    transform: translate(-50%, -50%);
+    display: none;
+    box-shadow: 0 0 8px rgba(0,0,0,0.8);
+  }
+  #cursor-reticle::after {
+    content: ""; position: absolute; left: 50%; top: 50%;
+    width: 4px; height: 4px; background: #e6c89c; border-radius: 50%;
+    transform: translate(-50%, -50%);
+  }
+  #cursor-reticle.active { display: block; }
+
+  /* КЛИЗМА ВИДЖЕТ */
+  #clizma-widget {
+    position: fixed; right: 14px; top: 62px; z-index: 34;
+    background: rgba(12,16,12,0.88); border: 1px solid #4a6b43;
+    padding: 6px 9px; font-size: 10.5px; color: #a9d19a;
+    display: none; line-height: 1.4;
+  }
+  #clizma-widget.open { display: block; }
+  #clizma-widget .cl-bar {
+    width: 140px; height: 6px; background: #1a2418; border: 1px solid #344a30;
+    margin-top: 4px;
+  }
+  #clizma-widget .cl-fill {
+    height: 100%; width: 55%; background: #6fd66c;
+    transition: width 0.25s;
+  }
+
+  /* ВИДЖЕТ ЛОРА И НОВЫХ ТЕРМИНОВ */
+  #lore-widget {
+    position: fixed; left: 12px; top: 86px; z-index: 34;
+    background: rgba(14,10,6,0.84); border: 1px solid #4d3720;
+    padding: 7px 10px; font-size: 10.5px; color: #d9b382;
+    line-height: 1.55; display: block; max-width: 245px;
+  }
+  #lore-widget .lw-title { color: #f0c080; font-weight: bold; margin-bottom: 3px; }
+  #lore-widget .lw-line { color: #c49a6c; }
+  #lore-widget .lw-hot { color: #e86f5a; }
+  #lore-widget .lw-new { color: #8fdc7a; }
+
+  /* ВИДЖЕТ СВОБОДНОГО ПУТЕШЕСТВИЯ / НСД / НДНВ */
+  #travel-widget {
+    position: fixed; right: 14px; bottom: 168px; z-index: 34;
+    background: rgba(10,14,10,0.86); border: 1px solid #46633f;
+    padding: 7px 10px; font-size: 10.5px; color: #a9d19a;
+    line-height: 1.5; text-align: right;
+  }
+  #travel-widget .tw-big { color: #e4f5dc; font-weight: bold; }
+  #travel-widget .tw-time { color: #f0c080; }
+
+  /* СТАТУС И ХОТБАР */
+  #status-wrap {
+    position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%);
+    width: 430px; max-width: 94vw; z-index: 32;
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  #bars {
+    display: flex; justify-content: space-between; padding: 0 2px;
+    font-size: 12px; line-height: 1;
+  }
+  #hearts { color: #e63b2e; text-shadow: 1px 1px 0 #140000; letter-spacing: 1px; }
+  #hunger { color: #c97a2b; text-shadow: 1px 1px 0 #140800; letter-spacing: 1px; }
+  #xp-bar {
+    height: 5px; background: #0f2014; border: 1px solid #050a06;
+  }
+  #xp-fill {
+    height: 100%; width: 18%; background: #3ba55d;
+    transition: width 0.4s;
+  }
+  #hotbar {
+    display: flex; gap: 2px; background: rgba(22,20,18,0.88);
+    padding: 3px; border: 2px solid #2d2b28; justify-content: center;
+  }
+  .slot {
+    width: 44px; height: 44px; background: #3b3835; border: 2px solid #58534d;
+    display: flex; flex-direction: column; justify-content: space-between; align-items: center;
+    padding: 2px; position: relative; font-size: 10px; color: #fff; cursor: pointer;
+  }
+  .slot.selected { border-color: #e0e0e0; background: #4c4844; }
+  .slot .ico { font-size: 17px; line-height: 1; margin-top: 2px; }
+  .slot .cnt { align-self: flex-end; color: #ececec; text-shadow: 1px 1px 0 #000; font-size: 11px; }
+  .slot.dots { color: #aaa; font-size: 16px; justify-content: center; align-items: center; }
+
+  /* РУКА */
+  #hand {
+    position: fixed; right: 21%; bottom: -24px; z-index: 24;
+    width: 140px; height: 175px;
+    background: linear-gradient(145deg, #3a2210 0%, #241307 65%, #120803 100%);
+    transform: rotate(-16deg);
+    border-radius: 10px 10px 0 0;
+    box-shadow: -18px -10px 34px rgba(0,0,0,0.88);
+    border-top: 4px solid #4a2c14;
+    pointer-events: none;
+  }
+
+  /* КОНСОЛЬ */
+  #console-window {
+    position: fixed; z-index: 50;
+    left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: min(670px, 92vw); height: min(420px, 64vh);
+    background: rgba(6, 7, 6, 0.95);
+    border: 2px solid #3c4a38;
+    box-shadow: 0 0 40px rgba(0,0,0,0.96), inset 0 0 26px rgba(40,70,35,0.22);
+    display: none; flex-direction: column;
+  }
+  #console-window.open { display: flex; }
+  #c-title {
+    background: #142012; border-bottom: 1px solid #334a2f;
+    padding: 5px 10px; font-size: 12px; color: #8fce7e;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  #c-title .tag {
+    background: #24381f; border: 1px solid #476b40; padding: 1px 6px;
+    font-size: 10px; color: #a8e396;
+  }
+  #c-body {
+    flex: 1; overflow-y: auto; padding: 10px;
+    font-size: 12.5px; line-height: 1.45; white-space: pre-wrap;
+    color: #9ec48c;
+  }
+  #c-body .sys { color: #6fd66c; }
+  #c-body .warn { color: #d9a74a; }
+  #c-body .err { color: #c94f42; }
+  #c-body .dim { color: #5c7455; }
+  #c-body .white { color: #d8e6d2; }
+  #c-input-row {
+    display: flex; border-top: 1px solid #334a2f; background: #0b110a;
+  }
+  #c-input-row span { padding: 8px; color: #7fd66d; font-size: 12px; }
+  #c-input {
+    flex: 1; background: transparent; border: none; outline: none;
+    color: #d6e8cf; font-family: inherit; font-size: 12.5px; padding: 8px 4px;
+  }
+
+  /* DEBUG */
+  #debug-panel {
+    position: fixed; top: 62px; right: 8px; z-index: 36;
+    width: 246px; background: rgba(8,10,7,0.86);
+    border: 1px solid #2f3d2b; padding: 7px 9px;
+    font-size: 10.5px; line-height: 1.5; color: #84b075;
+    pointer-events: none;
+  }
+  #debug-panel .d-head {
+    color: #b8e0a8; border-bottom: 1px solid #2a3826;
+    margin-bottom: 4px; padding-bottom: 2px; font-weight: bold;
+  }
+  #debug-panel .val { color: #d5c49a; }
+
+  /* SYSTEM CONTROL */
+  #sys-modal {
+    position: fixed; inset: 0; z-index: 60; background: rgba(2,3,2,0.88);
+    display: none; align-items: center; justify-content: center;
+  }
+  #sys-modal.open { display: flex; }
+  #sys-box {
+    width: min(450px, 92vw); background: #0c110b; border: 2px solid #3d5237;
+    padding: 16px; color: #a9d19a; font-size: 12.5px;
+    max-height: 92vh; overflow-y: auto;
+  }
+  #sys-box h3 {
+    font-size: 14px; margin-bottom: 10px; color: #d6efca;
+    border-bottom: 1px solid #2f422a; padding-bottom: 6px;
+  }
+  .sys-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 7px 0; border-bottom: 1px dashed #22301f;
+  }
+  .sys-btn {
+    background: #1a2817; border: 1px solid #4c6e44; color: #b7e0a7;
+    padding: 4px 10px; font-family: inherit; font-size: 11px; cursor: pointer;
+  }
+  .sys-btn:active { background: #2b4226; }
+  #sys-close {
+    margin-top: 12px; width: 100%; padding: 7px;
+    background: #22331e; border: 1px solid #4e7046; color: #c9ebbc;
+    font-family: inherit; cursor: pointer;
+  }
+
+  /* УВЕДОМЛЕНИЕ */
+  #toast {
+    position: fixed; top: 42px; left: 50%; transform: translateX(-50%);
+    background: rgba(16,24,14,0.94); border: 1px solid #4a6b43;
+    color: #b7e2a6; padding: 6px 14px; font-size: 11.5px;
+    z-index: 80; display: none; pointer-events: none;
+    text-align: center; max-width: 90vw;
+  }
+  
+  <!-- ФРАГМЕНТ 1: CSS для TikTok, чипсов и кока-колы -->
+<style>
+  .tiktok-obj {
+    width: 58px; height: 72px;
+    background: #0c0c10;
+    border: 2px solid #222;
+    border-radius: 12px;
+    box-shadow: 0 0 18px rgba(0, 255, 234, 0.45), 0 0 28px rgba(255, 0, 80, 0.35);
+    position: relative;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .tiktok-obj::before {
+    content: "♪";
+    font-size: 34px; font-weight: bold;
+    color: #fff;
+    text-shadow: -2px -2px 0 #00f2ea, 2px 2px 0 #ff0050;
+  }
+  .chips-obj {
+    width: 54px; height: 66px;
+    background: linear-gradient(180deg, #f2c230 0%, #d49a1a 65%, #9e6b0e 100%);
+    border: 2px solid #5c3c08;
+    border-radius: 6px 6px 14px 14px;
+    box-shadow: 0 0 16px rgba(240, 190, 40, 0.45);
+    position: relative;
+  }
+  .chips-obj::before {
+    content: "ЧИПСЫ";
+    position: absolute; left: 50%; top: 48%; transform: translate(-50%,-50%) rotate(-8deg);
+    font-size: 9px; font-weight: bold; color: #5c2a08;
+    letter-spacing: 0.5px;
+  }
+  .chips-obj::after {
+    content: "";
+    position: absolute; left: 6px; top: 6px; width: 40px; height: 16px;
+    background: radial-gradient(circle, #ffe680 20%, transparent 21%);
+    background-size: 10px 10px;
+    opacity: 0.7;
+  }
+  .cola-obj {
+    width: 40px; height: 78px;
+    background: linear-gradient(90deg, #7a0f12 0%, #d21c20 38%, #ff4b4b 52%, #a31418 75%, #4f090b 100%);
+    border: 2px solid #2b0506;
+    border-radius: 8px 8px 6px 6px;
+    box-shadow: 0 0 18px rgba(220, 30, 30, 0.55);
+    position: relative;
+  }
+  .cola-obj::before {
+    content: "Coca-Cola";
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%) rotate(-90deg);
+    font-size: 8.5px; font-weight: bold; color: #fff; white-space: nowrap;
+    font-family: cursive, 'Courier New', monospace;
+    text-shadow: 1px 1px 0 #300;
+  }
+  .cola-obj::after {
+    content: "";
+    position: absolute; left: 50%; top: -8px; transform: translateX(-50%);
+    width: 14px; height: 8px; background: #c9c9c9; border: 2px solid #444;
+    border-radius: 4px 4px 0 0;
+  }
+  
+  /* SDCE — System Debugging Control Environment (системные логи проекта) */
+#sdce-panel {
+  position: fixed; left: 12px; bottom: 260px; z-index: 37;
+  width: 320px; max-height: 240px;
+  background: rgba(6, 8, 6, 0.94);
+  border: 1px solid #3c4a38;
+  font-size: 10px; color: #9ec48c;
+  display: none; flex-direction: column;
+  box-shadow: 0 0 22px rgba(0,0,0,0.85);
+}
+#sdce-panel.open { display: flex; }
+#sdce-head {
+  background: #101a0e; border-bottom: 1px solid #334a2f;
+  padding: 4px 8px; font-size: 10.5px; color: #b8e0a8;
+  display: flex; justify-content: space-between; align-items: center;
+  font-weight: bold;
+}
+#sdce-head .sdce-tag {
+  background: #1c2a18; border: 1px solid #46633f;
+  padding: 0 5px; font-size: 9px; color: #8fce7e;
+}
+#sdce-filters {
+  display: flex; flex-wrap: wrap; gap: 2px;
+  padding: 4px 6px; border-bottom: 1px solid #22301f;
+}
+.sdce-fbtn {
+  background: #1a2817; border: 1px solid #3c5236; color: #9ec48c;
+  font-family: inherit; font-size: 9px; padding: 2px 5px;
+  cursor: pointer; letter-spacing: 0.3px;
+}
+.sdce-fbtn.active { background: #2b4226; border-color: #6fd66c; color: #d6efca; }
+.sdce-fbtn .cnt { color: #f0c080; margin-left: 3px; }
+#sdce-log {
+  flex: 1; overflow-y: auto; padding: 4px 7px;
+  font-size: 9.5px; line-height: 1.45;
+  font-family: 'Courier New', monospace;
+}
+.sdce-line { padding: 1px 0; border-bottom: 1px dashed #1c2618; white-space: pre-wrap; }
+.sdce-line .ts { color: #5c7455; margin-right: 4px; }
+.sdce-info    { color: #7fd66d; }
+.sdce-warn    { color: #d9a74a; }
+.sdce-malfunc { color: #e08a3c; }
+.sdce-err     { color: #c94f42; }
+.sdce-crit    { color: #ff4b4b; font-weight: bold; text-shadow: 0 0 6px #7a0f0f; }
+#sdce-panel.flash-crit { animation: sdceFlash 0.6s ease-out; }
+@keyframes sdceFlash {
+  0%   { box-shadow: 0 0 22px rgba(255,0,0,0.9); }
+  100% { box-shadow: 0 0 22px rgba(0,0,0,0.85); }
+}
+
+.egg-photo {
+  width: 70px; height: 84px;
+  object-fit: cover;
+  border-radius: 50% 50% 46% 46% / 60% 60% 40% 40%;
+  border: 2px solid #4b3826;
+  box-shadow: 0 0 20px rgba(0,0,0,0.85);
+  background: #2b1a0f;
+  image-rendering: auto;
+}
+.egg-photo-wrap {
+  position: relative;
+  display: flex; align-items: center; justify-content: center;
+}
+
+/* OFCC — Original File Code Content */
+#ofcc-panel {
+  position: fixed; right: 12px; top: 60px; z-index: 38;
+  width: 420px; max-height: 300px;
+  background: rgba(4, 6, 4, 0.96);
+  border: 1px solid #3c4a38;
+  font-size: 10px; color: #9ec48c;
+  display: none; flex-direction: column;
+  box-shadow: 0 0 26px rgba(0,0,0,0.9);
+}
+#ofcc-panel.open { display: flex; }
+#ofcc-head {
+  background: #101a0e; border-bottom: 1px solid #334a2f;
+  padding: 4px 8px; font-size: 10.5px; color: #b8e0a8;
+  display: flex; justify-content: space-between; align-items: center; font-weight: bold;
+}
+#ofcc-head .ofcc-tag {
+  background: #1c2a18; border: 1px solid #46633f;
+  padding: 0 5px; font-size: 9px; color: #8fce7e;
+}
+#ofcc-body {
+  flex: 1; overflow: auto; padding: 6px 8px;
+  font-family: 'Courier New', monospace; font-size: 9.5px;
+  line-height: 1.45; white-space: pre;
+  color: #c8d8c0;
+  background: #050805;
+}
+#ofcc-body .ofcc-line { display: block; white-space: pre; }
+#ofcc-body .ofcc-num { color: #5c7455; margin-right: 8px; user-select: none; }
+/* Цветовая градация внимания/неполадки/ошибки/критики */
+.ofcc-warn  { color: #f2c230; background: rgba(242,194,48,0.06); }
+.ofcc-malf  { color: #e08a3c; background: rgba(224,138,60,0.08); }
+.ofcc-err   { color: #c94f42; background: rgba(201,79,66,0.10); }
+.ofcc-crit  { color: #ff2b2b; background: rgba(255,43,43,0.14); font-weight: bold; }
+.ofcc-clean { color: #c8d8c0; }
+/* Красим уровни SDCE по новой градации */
+.sdce-warn    { color: #f2c230; }
+.sdce-malfunc { color: #e08a3c; }
+.sdce-err     { color: #c94f42; }
+.sdce-crit    { color: #ff2b2b; font-weight: bold; text-shadow: 0 0 6px #7a0f0f; }
+</style>
+</style>
+</head>
+<body>
+
+<div id="viewport">
+  <div id="world"></div>
+</div>
+<div id="daynight-overlay"></div>
+<div id="fog"></div>
+<div id="vignette"></div>
+<div id="scanlines"></div>
+
+<!-- HUD -->
+<div id="hud-pos">Позиция: 2, -60, 26</div>
+
+<div id="rec-pill">
+  <div id="rec-dot"></div>
+  <div id="rec-time">00:37</div>
+</div>
+
+<div id="top-btns">
+  <div class="mc-btn" id="btn-debug" title="Debug">☰</div>
+  <div class="mc-btn" id="btn-chat" title="Console">💬</div>
+  <div class="mc-btn" id="btn-sys" title="System Control">⚙</div>
+</div>
+
+<!-- КУРСОР -->
+<div id="cursor-reticle"></div>
+
+<!-- ЗОНА ОБЗОРА -->
+<div id="touch-look-zone"></div>
+
+<!-- ВИДЖЕТ ЛОРА -->
+<div id="lore-widget">
+  <div class="lw-title">АКФП // ОСТАВЛЕННЫЕ ОБЪЕКТЫ</div>
+  <div class="lw-line">Е-МАЛИНА: <span style="color:#e05a8a">активна</span></div>
+  <div class="lw-line">Е-КЛУБНИКА: <span style="color:#ef4b3c">активна</span></div>
+  <div class="lw-line">ДЕДУШКА: <span style="color:#d9c4a3">наблюдает</span></div>
+  <div class="lw-line lw-hot">ВАРЕЖКА: кипела 60 лет</div>
+  <div class="lw-line lw-hot">ВАРЕЖКА: упала на пол</div>
+  <div class="lw-line lw-new">ЯЙЦЕ-СУЩЕСТВО: ждёт</div>
+</div>
+
+<!-- КЛИЗМА -->
+<div id="clizma-widget">
+  <div>CLIZMA / INPUT LINK</div>
+  <div>STATUS: <span id="cl-status">ACTIVE</span></div>
+  <div class="cl-bar"><div class="cl-fill" id="cl-fill"></div></div>
+</div>
+
+<!-- ВИДЖЕТ ПУТЕШЕСТВИЯ / НСД / НДНВ -->
+<div id="travel-widget">
+  <div class="tw-big">СВОБОДНОЕ ПУТЕШЕСТВИЕ: ВКЛ</div>
+  <div>НСД (реальная скорость): <span id="tw-speed">1.0x</span></div>
+  <div class="tw-time">НДНВ: <span id="tw-daynight">ДЕНЬ</span> <span id="tw-clock">06:00</span></div>
+</div>
+
+<!-- D-PAD -->
+<div id="dpad">
+  <div class="dbtn up" data-move="forward">▲</div>
+  <div class="dbtn left" data-move="left">◀</div>
+  <div class="dbtn down" data-move="back">▼</div>
+  <div class="dbtn right" data-move="right">▶</div>
+  <div class="dbtn sprint" data-move="sprint">БЕГ</div>
+</div>
+
+<div id="jump-btn">⤒</div>
+
+<!-- СТАТУС И ХОТБАР -->
+<div id="status-wrap">
+  <div id="bars">
+    <div id="hearts">❤❤❤❤❤❤❤❤❤❤</div>
+    <div id="hunger">🍗🍗🍗🍗🍗🍗🍗🍗🍗🍗</div>
+  </div>
+  <div id="xp-bar"><div id="xp-fill"></div></div>
+  <div id="hotbar">
+    <div class="slot" data-item="torch"><div class="ico">🕯</div><div class="cnt">62</div></div>
+    <div class="slot" data-item="water"><div class="ico">💧</div><div class="cnt">63</div></div>
+    <div class="slot" data-item="food"><div class="ico">🍖</div><div class="cnt">62</div></div>
+    <div class="slot" data-item="sword"><div class="ico">🗡</div><div class="cnt"></div></div>
+    <div class="slot" data-item="planks"><div class="ico">🪵</div><div class="cnt">64</div></div>
+    <div class="slot" data-item="slab"><div class="ico">🪵</div><div class="cnt">64</div></div>
+    <div class="slot" data-item="log"><div class="ico">🪵</div><div class="cnt">64</div></div>
+    <div class="slot selected" data-item="empty"><div class="ico"></div><div class="cnt"></div></div>
+    <div class="slot" data-item="end"><div class="ico">⬜</div><div class="cnt">54</div></div>
+    <div class="slot dots">…</div>
+  </div>
+</div>
+
+<div id="hand"></div>
+
+<!-- DEBUG -->
+<div id="debug-panel">
+  <div class="d-head">DEBUG // АКФП CORE</div>
+  <div>TERM: <span class="val">АКФП</span></div>
+  <div>STATE: <span class="val">ОСТАВЛЕН В ПОКОЕ</span></div>
+  <div>POS: <span class="val" id="dbg-pos">2, -60, 26</span></div>
+  <div>YAW/PITCH: <span class="val" id="dbg-ang">0 / 0</span></div>
+  <div>EXIT_NUCLEAR: <span class="val">NONE</span></div>
+  <div>EXIT_BIO: <span class="val">NONE</span></div>
+  <div>CAMERA_FEATURE: <span class="val" id="dbg-cam">OFF</span></div>
+  <div>CURSOR: <span class="val" id="dbg-cur">ON</span></div>
+  <div>CLIZMA: <span class="val" id="dbg-clizma">ACTIVE</span></div>
+  <div>E_MALINA: <span class="val" id="dbg-mal">TRUE</span></div>
+  <div>E_KLUBNIKA: <span class="val" id="dbg-klu">TRUE</span></div>
+  <div>GRANDPA: <span class="val" id="dbg-gpa">WATCHING</span></div>
+  <div>MITTEN_60Y: <span class="val" id="dbg-mit">FLOOR</span></div>
+  <div>EGG_CREATURE: <span class="val" id="dbg-egg">PRESENT</span></div>
+  <div>FREE_TRAVEL: <span class="val" id="dbg-travel">ON</span></div>
+  <div>NSD_SPEED: <span class="val" id="dbg-nsd">1.0x</span></div>
+  <div>NDNV: <span class="val" id="dbg-ndnv">DAY 06:00</span></div>
+  <div>DEBUGGING: <span class="val">TRUE</span></div>
+  <div>LOOP: <span class="val" id="dbg-loop">0</span></div>
+</div>
+
+<!-- КОНСОЛЬ -->
+<div id="console-window">
+  <div id="c-title">
+    <span>CONSOLE — System Control</span>
+    <span class="tag">АВТОЗАПУСК: ВКЛ</span>
+  </div>
+  <div id="c-body"></div>
+  <div id="c-input-row">
+    <span>akfp#</span>
+    <input id="c-input" autocomplete="off" spellcheck="false" placeholder="введите команду...">
+  </div>
+</div>
+
+<!-- SYSTEM CONTROL -->
+<div id="sys-modal">
+  <div id="sys-box">
+    <h3>SYSTEM CONTROL // АКФП</h3>
+    <div class="sys-row">
+      <span>Автозапуск Console</span>
+      <button class="sys-btn" id="toggle-autorun">ВКЛЮЧЁН</button>
+    </div>
+    <div class="sys-row">
+      <span>Debugging (Отладка)</span>
+      <button class="sys-btn" id="toggle-debug">ВКЛЮЧЕНА</button>
+    </div>
+    <div class="sys-row">
+      <span>Camera Feature (обзор)</span>
+      <button class="sys-btn" id="toggle-cam">ВЫКЛЮЧЕНА</button>
+    </div>
+    <div class="sys-row">
+      <span>Курсор / Прицел</span>
+      <button class="sys-btn" id="toggle-cursor">ВКЛЮЧЕН</button>
+    </div>
+    <div class="sys-row">
+      <span>Клизма (CLIZMA link)</span>
+      <button class="sys-btn" id="toggle-clizma">АКТИВНА</button>
+    </div>
+    <div class="sys-row">
+      <span>Свободное путешествие</span>
+      <button class="sys-btn" id="toggle-travel">ВКЛЮЧЕНО</button>
+    </div>
+    <div class="sys-row">
+      <span>НСД (Настоящая скорость)</span>
+      <button class="sys-btn" id="toggle-nsd">1.0x</button>
+    </div>
+    <div class="sys-row">
+      <span>НДНВ (День и Ночь)</span>
+      <button class="sys-btn" id="toggle-ndnv">ВКЛЮЧЕНО</button>
+    </div>
+    <div class="sys-row">
+      <span>Яйце-существо</span>
+      <button class="sys-btn" id="toggle-egg">ПРИСУТСТВУЕТ</button>
+    </div>
+    <div class="sys-row">
+      <div class="sys-row">
+  <span>SDCE (System Debug Env)</span>
+  <button class="sys-btn" id="toggle-sdce">ВЫКЛЮЧЕНО</button>
+</div>
+      
+      <div class="sys-row">
+  <span>Яйцо-существо (фото)</span>
+  <button class="sys-btn" id="egg-photo-btn">ВЫБРАТЬ ФОТО</button>
+</div>
+<input type="file" id="egg-photo-input" accept="image/*" style="display:none">
+      
+      <div class="sys-row">
+  <span>OFCC (исходник файла)</span>
+  <button class="sys-btn" id="toggle-ofcc">ВЫКЛЮЧЕНО</button>
+</div>
+      
+      <span>Ядерный выход</span>
+      <span style="color:#c94f42">ОТСУТСТВУЕТ</span>
+    </div>
+    <div class="sys-row">
+      <span>Химический выход</span>
+      <span style="color:#c94f42">ОТСУТСТВУЕТ</span>
+    </div>
+    <div class="sys-row">
+      <span>Биологический выход</span>
+      <span style="color:#c94f42">ОТСУТСТВУЕТ</span>
+    </div>
+    <div class="sys-row">
+      <span>Статус субъекта</span>
+      <span style="color:#d9a74a">ОСТАВЛЕН В ПОКОЕ</span>
+    </div>
+    <button id="sys-close">ЗАКРЫТЬ</button>
+  </div>
+</div>
+
+<!-- ФРАГМЕНТ 2: Обновление виджета лора (добавлены TikTok, чипсы, кока-кола) -->
+<div id="lore-widget">
+  <div class="lw-title">АКФП // ОСТАВЛЕННЫЕ ОБЪЕКТЫ</div>
+  <div class="lw-line">Е-МАЛИНА: <span style="color:#e05a8a">активна</span></div>
+  <div class="lw-line">Е-КЛУБНИКА: <span style="color:#ef4b3c">активна</span></div>
+  <div class="lw-line">ДЕДУШКА: <span style="color:#d9c4a3">наблюдает</span></div>
+  <div class="lw-line lw-hot">ВАРЕЖКА: кипела 60 лет</div>
+  <div class="lw-line lw-hot">ВАРЕЖКА: упала на пол</div>
+  <div class="lw-line lw-new">ЯЙЦЕ-СУЩЕСТВО: ждёт</div>
+  <div class="lw-line lw-new">TIKTOK: <span id="lw-tiktok" style="color:#00f2ea">активен</span></div>
+  <div class="lw-line lw-new">ЧИПСЫ: <span id="lw-chips" style="color:#f2c230">открыты</span></div>
+  <div class="lw-line lw-new">КОКА-КОЛА: <span id="lw-cola" style="color:#ff4b4b">открыта</span></div>
+</div>
+
+<!-- ФРАГМЕНТ 3: Обновление Debug-панели -->
+<div id="debug-panel">
+  <div class="d-head">DEBUG // АКФП CORE</div>
+  <div>TERM: <span class="val">АКФП</span></div>
+  <div>STATE: <span class="val">ОСТАВЛЕН В ПОКОЕ</span></div>
+  <div>POS: <span class="val" id="dbg-pos">2, -60, 26</span></div>
+  <div>YAW/PITCH: <span class="val" id="dbg-ang">0 / 0</span></div>
+  <div>EXIT_NUCLEAR: <span class="val">NONE</span></div>
+  <div>EXIT_BIO: <span class="val">NONE</span></div>
+  <div>CAMERA_FEATURE: <span class="val" id="dbg-cam">OFF</span></div>
+  <div>CURSOR: <span class="val" id="dbg-cur">ON</span></div>
+  <div>CLIZMA: <span class="val" id="dbg-clizma">ACTIVE</span></div>
+  <div>E_MALINA: <span class="val" id="dbg-mal">TRUE</span></div>
+  <div>E_KLUBNIKA: <span class="val" id="dbg-klu">TRUE</span></div>
+  <div>GRANDPA: <span class="val" id="dbg-gpa">WATCHING</span></div>
+  <div>MITTEN_60Y: <span class="val" id="dbg-mit">FLOOR</span></div>
+  <div>EGG_CREATURE: <span class="val" id="dbg-egg">PRESENT</span></div>
+  <div>TIKTOK: <span class="val" id="dbg-tiktok">ON</span></div>
+  <div>CHIPS: <span class="val" id="dbg-chips">OPEN</span></div>
+  <div>COCA_COLA: <span class="val" id="dbg-cola">OPEN</span></div>
+  <div>FREE_TRAVEL: <span class="val" id="dbg-travel">ON</span></div>
+  <div>NSD_SPEED: <span class="val" id="dbg-nsd">1.0x</span></div>
+  <div>NDNV: <span class="val" id="dbg-ndnv">DAY 06:00</span></div>
+  <div>DEBUGGING: <span class="val">TRUE</span></div>
+  <div>LOOP: <span class="val" id="dbg-loop">0</span></div>
+</div>
+
+<!-- ФРАГМЕНТ 4: Обновление System Control (кнопки TikTok, чипсы, кока-кола) -->
+<!-- Вставить перед строкой <span>Ядерный выход</span> внутри #sys-box -->
+<div class="sys-row">
+  <span>TikTok</span>
+  <button class="sys-btn" id="toggle-tiktok">ВКЛЮЧЁН</button>
+</div>
+<div class="sys-row">
+  <span>Чипсы</span>
+  <button class="sys-btn" id="toggle-chips">ОТКРЫТЫ</button>
+</div>
+<div class="sys-row">
+  <span>Кока-Кола</span>
+  <button class="sys-btn" id="toggle-cola">ОТКРЫТА</button>
+</div>
+
+<div id="sdce-panel">
+  <div id="sdce-head">
+    <span>SDCE // System Debugging Control Environment</span>
+    <span class="sdce-tag" id="sdce-total">0</span>
+  </div>
+  <div id="sdce-filters">
+    <button class="sdce-fbtn active" data-lvl="ALL">ALL <span class="cnt" id="cnt-all">0</span></button>
+    <button class="sdce-fbtn active" data-lvl="INFO">INFO <span class="cnt" id="cnt-info">0</span></button>
+    <button class="sdce-fbtn active" data-lvl="WARN">WARN <span class="cnt" id="cnt-warn">0</span></button>
+    <button class="sdce-fbtn active" data-lvl="MALF">MALF <span class="cnt" id="cnt-malf">0</span></button>
+    <button class="sdce-fbtn active" data-lvl="ERR">ERR <span class="cnt" id="cnt-err">0</span></button>
+    <button class="sdce-fbtn active" data-lvl="CRIT">CRIT <span class="cnt" id="cnt-crit">0</span></button>
+  </div>
+  <div id="sdce-log"></div>
+</div>
+
+<div id="ofcc-panel">
+  <div id="ofcc-head">
+    <span>OFCC // Original File Code Content</span>
+    <span class="ofcc-tag" id="ofcc-size">0 B</span>
+  </div>
+  <div id="ofcc-body"></div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+/* ===== SDCE BOOTSTRAP — работает даже если основной скрипт не парсится ===== */
+(function(){
+  function q(id){ return document.getElementById(id); }
+  function getLog(){ return q('sdce-log'); }
+
+  function count(level){
+    var map = { INFO:'cnt-info', WARN:'cnt-warn', MALF:'cnt-malf', ERR:'cnt-err', CRIT:'cnt-crit' };
+    var el = q(map[level]);
+    if (el) el.textContent = (parseInt(el.textContent,10)||0) + 1;
+    var tot = q('sdce-total');
+    if (tot) tot.textContent = (parseInt(tot.textContent,10)||0) + 1;
+    var all = q('cnt-all');
+    if (all) all.textContent = (parseInt(all.textContent,10)||0) + 1;
+  }
+
+  function levelClass(level){
+    return { INFO:'sdce-info', WARN:'sdce-warn', MALF:'sdce-malfunc',
+             ERR:'sdce-err', CRIT:'sdce-crit' }[level] || 'sdce-info';
+  }
+  function levelTag(level){
+    return { INFO:'[INFO]', WARN:'[WARNING]', MALF:'[MALFUNCTION]',
+             ERR:'[ERROR]', CRIT:'[CRITICAL]' }[level] || '[INFO]';
+  }
+
+  function log(level, msg, src){
+    var box = getLog();
+    if (!box) { console.log('[SDCE ' + level + '] ' + msg); return; }
+    var ts = new Date();
+    var hh = String(ts.getHours()).padStart(2,'0');
+    var mm = String(ts.getMinutes()).padStart(2,'0');
+    var ss = String(ts.getSeconds()).padStart(2,'0');
+    var line = document.createElement('div');
+    line.className = 'sdce-line ' + levelClass(level);
+    line.innerHTML = '<span class="ts">' + hh + ':' + mm + ':' + ss + '</span>' +
+      levelTag(level) + (src ? ' <span style="color:#5c7455">(' + src + ')</span>' : '') +
+      ' ' + msg;
+    box.appendChild(line);
+    box.scrollTop = box.scrollHeight;
+    count(level);
+    var panel = q('sdce-panel');
+    if (panel) panel.classList.add('open');
+    if (level === 'CRIT' && panel) {
+      panel.classList.add('flash-crit');
+      setTimeout(function(){ panel.classList.remove('flash-crit'); }, 650);
+    }
+  }
+
+  // Глобальный API для основного скрипта
+  window.__SDCE__ = {
+    log: log,
+    isBootstrap: true
+  };
+
+  // Ловим фатальные ошибки парсинга/рантайма основного скрипта
+  window.addEventListener('error', function(e){
+    if (e && e.message) {
+      log('CRIT', e.message + ' @ ' + (e.filename||'?') + ':' + (e.lineno||'?'), 'JS');
+    } else if (e && e.target && e.target.tagName) {
+      log('ERR', 'Ресурс не загружен: ' + e.target.tagName + ' ' + (e.target.src||e.target.href||''), 'RESOURCE');
+    }
+  }, true);
+
+  window.addEventListener('unhandledrejection', function(e){
+    log('CRIT', 'Unhandled Rejection: ' + (e.reason && e.reason.message ? e.reason.message : String(e.reason)), 'PROMISE');
+  });
+
+  // Проверка: DOM-узлы SDCE на месте?
+  document.addEventListener('DOMContentLoaded', function(){
+    if (!q('sdce-panel')) { console.error('SDCE: панель #sdce-panel не найдена в DOM'); return; }
+    log('INFO', 'SDCE bootstrap активен (до основного скрипта).', 'BOOT');
+  });
+
+  // Если DOM уже готов — сразу
+  if (document.readyState !== 'loading') {
+    if (q('sdce-panel')) log('INFO', 'SDCE bootstrap активен (DOM уже готов).', 'BOOT');
+  
+  /* ================= OFCC — ORIGINAL FILE CODE CONTENT ================= */
+const ofccPanel = document.getElementById('ofcc-panel');
+const ofccBody  = document.getElementById('ofcc-body');
+const ofccSize  = document.getElementById('ofcc-size');
+
+function ofccShow(state){
+  if (!ofccPanel) return;
+  ofccPanel.classList.toggle('open', state);
+  const btn = document.getElementById('toggle-ofcc');
+  if (btn) btn.textContent = state ? 'ВКЛЮЧЕНО' : 'ВЫКЛЮЧЕНО';
+}
+
+/* Абсолютный, тотальный просмотр исходника текущего файла */
+function ofccLoadSource(){
+  if (!ofccBody) return;
+  ofccBody.innerHTML = '';
+  let src = '';
+  let srcName = 'inline';
+
+  // 1) Если документ загружен как файл — берём его исходник через fetch
+  // 2) Иначе — собираем из document.documentElement.outerHTML (искажённый, но живой)
+  // 3) В идеале — читаем через File API, но без File object у нас только DOM.
+  try {
+    // Пытаемся через fetch текущего URL (работает для file:// только в некоторых оболочках)
+    fetch(location.href, { cache: 'no-store' })
+      .then(r => r.ok ? r.text() : Promise.reject('HTTP ' + r.status))
+      .then(t => { ofccRender(t, location.href); })
+      .catch(() => {
+        // Fallback: outerHTML
+        const html = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+        ofccRender(html, 'DOM (outerHTML fallback)');
+      });
+  } catch (e) {
+    const html = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+    ofccRender(html, 'DOM (outerHTML fallback)');
+  }
+}
+
+function ofccRender(source, name){
+  if (!ofccBody) return;
+  ofccBody.innerHTML = '';
+  const sizeKb = (source.length / 1024).toFixed(1);
+  if (ofccSize) ofccSize.textContent = sizeKb + ' KB';
+  if (window.__SDCE__ && window.__SDCE__.log) {
+    window.__SDCE__.log('INFO', 'OFCC: загружен исходник (' + sizeKb + ' KB) из ' + name, 'OFCC');
+  }
+
+  const lines = source.split('\n');
+  const frag = document.createDocumentFragment();
+
+  lines.forEach((line, i) => {
+    const div = document.createElement('div');
+    div.className = 'ofcc-line ofcc-clean';
+
+    // Эвристика: определяем уровень внимания по содержимому строки
+    // Жёлтый = внимание, оранжевый = неполадка, красный = ошибка, алый = критика
+    let cls = 'ofcc-clean';
+    const t = line.trim();
+
+    // Критика — явные фатальные вещи
+    if (/\b(window\.onerror|unhandledrejection|SyntaxError|ReferenceError|TypeError|undefined is not|is not defined)\b/.test(line)) {
+      cls = 'ofcc-crit';
+    }
+    // Ошибка — явные ошибки/исключения
+    else if (/\b(throw\s+new\s+Error|console\.error|catch\s*\(|\berror\b|EXIT_NUCLEAR|EXIT_BIO|ОТСУТСТВУЕТ)\b/i.test(line)) {
+      cls = 'ofcc-err';
+    }
+    // Неполадка — предупреждения, сбои, MALFUNCTION
+    else if (/\b(console\.warn|warning|malfunction|MALFUNCTION|deprecated|FIXME|TODO|HACK)\b/i.test(line)) {
+      cls = 'ofcc-malf';
+    }
+    // Внимание — подозрительные/важные места
+    else if (/\b(eval\(|innerHTML|document\.write|setTimeout|setInterval|localStorage|requestPointerLock|fetch\()\b/.test(line)) {
+      cls = 'ofcc-warn';
+    }
+
+    div.className = 'ofcc-line ' + cls;
+    div.innerHTML = '<span class="ofcc-num">' + String(i+1).padStart(4,'0') + '</span>' + escapeHtml(line);
+    frag.appendChild(div);
+  });
+
+  ofccBody.appendChild(frag);
+  ofccBody.scrollTop = 0;
+}
+
+function escapeHtml(s){
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+  }
+})();
+</script>
+
+<script>
+(function(){
+  const SDCE = window.__SDCE__;
+  function sdceLogEvent(level, msg, src){
+    if (SDCE && SDCE.log) SDCE.log(level, msg, src);
+    else console.log('[SDCE ' + level + '] ' + msg);
+  }
+
+  const worldEl = document.getElementById('world');
+  const dbgPos = document.getElementById('dbg-pos');
+  const dbgAng = document.getElementById('dbg-ang');
+  const dbgLoop = document.getElementById('dbg-loop');
+  const dbgCam = document.getElementById('dbg-cam');
+  const dbgCur = document.getElementById('dbg-cur');
+  const dbgClizma = document.getElementById('dbg-clizma');
+  const dbgMal = document.getElementById('dbg-mal');
+  const dbgKlu = document.getElementById('dbg-klu');
+  const dbgGpa = document.getElementById('dbg-gpa');
+  const dbgMit = document.getElementById('dbg-mit');
+  const dbgEgg = document.getElementById('dbg-egg');
+  const dbgTravel = document.getElementById('dbg-travel');
+  const dbgNsd = document.getElementById('dbg-nsd');
+  const dbgNdnv = document.getElementById('dbg-ndnv');
+  const recTime = document.getElementById('rec-time');
+  const consoleWin = document.getElementById('console-window');
+  const cBody = document.getElementById('c-body');
+  const cInput = document.getElementById('c-input');
+  const sysModal = document.getElementById('sys-modal');
+  const debugPanel = document.getElementById('debug-panel');
+  const toastEl = document.getElementById('toast');
+  const xpFill = document.getElementById('xp-fill');
+  const hudPos = document.getElementById('hud-pos');
+  const touchZone = document.getElementById('touch-look-zone');
+  const reticle = document.getElementById('cursor-reticle');
+  const clizmaWidget = document.getElementById('clizma-widget');
+  const clFill = document.getElementById('cl-fill');
+  const clStatus = document.getElementById('cl-status');
+  const dayNightOverlay = document.getElementById('daynight-overlay');
+  const twSpeed = document.getElementById('tw-speed');
+  const twDayNight = document.getElementById('tw-daynight');
+  const twClock = document.getElementById('tw-clock');
+
+  /* ================= СОСТОЯНИЕ ================= */
+  const P = { x: 2, y: -60, z: 26, yaw: 0, pitch: 0, vy: 0, onGround: true };
+  const keys = { forward:false, back:false, left:false, right:false, sprint:false };
+  let cameraFeature = false;
+  let cursorEnabled = true;
+  let clizmaActive = true;
+  let debuggingOn = true;
+  let autorunEnabled = true;
+
+  // ЛОР-ФЛАГИ
+  let eMalina = true;
+  let eKlubnika = true;
+  let grandpaPresent = true;
+  let mittenOnFloor = true;
+  let mittenBoilYears = 60;
+  let eggCreaturePresent = true;
+
+  // НОВЫЕ РЕЖИМЫ: СВОБОДНОЕ ПУТЕШЕСТВИЕ, НСД, НДНВ
+  let freeTravel = true;      // Свободное путешествие (приключение)
+  let nsdSpeed = 1.0;         // Настоящая Скорость Движения (НСД)
+  let ndnvEnabled = true;     // Настоящая День и Ночь Времени (НДНВ)
+  let dayMinutes = 6 * 60;    // 06:00 утро (0..1439)
+  
+  // DOM-ссылки (добавить в начало IIFE рядом с остальными)
+  const dbgTiktok = document.getElementById('dbg-tiktok');
+  const dbgChips = document.getElementById('dbg-chips');
+  const dbgCola = document.getElementById('dbg-cola');
+  const lwTiktok = document.getElementById('lw-tiktok');
+  const lwChips = document.getElementById('lw-chips');
+  const lwCola = document.getElementById('lw-cola');
+
+  // Флаги лора
+  let tiktokPresent = true;
+  let chipsOpen = true;
+  let colaOpen = true;
+  
+  /* ================= 3D МИР (СВОБОДНЫЙ ЛАБИРИНТ) ================= */
+  const gridWalls = [
+    // Внешние стены и внутренние блоки (позволяют свободное путешествие)
+    { x: -120, y: -30, z: 230, w: 230, h: 680, ry: 56, rx: 0, b: 0.58 },
+    { x: 122,  y: -25, z: 190, w: 230, h: 690, ry: -58, rx: 0, b: 0.72 },
+    { x: -64,  y: -10, z: 90,  w: 98,  h: 430, ry: 28, rx: 0, b: 0.40 },
+    { x: -72,  y: 95,  z: 135, w: 84,  h: 180, ry: 34, rx: 14, b: 0.36 },
+    { x: 68,   y: -10, z: 74,  w: 88,  h: 460, ry: -34, rx: 0, b: 0.80 },
+    { x: 76,   y: 105, z: 110, w: 76,  h: 190, ry: -38, rx: 12, b: 0.75 },
+    { x: -10,  y: -15, z: -110, w: 190, h: 440, ry: 2, rx: 0, b: 0.30 },
+    { x: 42,   y: -25, z: -175, w: 170, h: 390, ry: -10, rx: 0, b: 0.24 },
+    { x: -46,  y: -20, z: -210, w: 180, h: 410, ry: 12, rx: 0, b: 0.22 },
+    { x: -15,  y: -150, z: 160, w: 780, h: 320, ry: 0, rx: 84, b: 0.22 },
+    { x: 15,   y: -140, z: 40,  w: 760, h: 300, ry: 0, rx: 82, b: 0.18 },
+    { x: 0,    y: 165, z: 160, w: 790, h: 380, ry: 0, rx: -84, b: 0.44 },
+    { x: 0,    y: 155, z: 20,  w: 760, h: 360, ry: 0, rx: -82, b: 0.36 }
+  ];
+
+  function buildVoxelWorld(){
+    worldEl.innerHTML = '';
+
+    gridWalls.forEach((s, idx) => {
+      const el = document.createElement('div');
+      el.className = 'voxel-wall';
+      el.style.width = s.w + 'px';
+      el.style.height = s.h + 'px';
+      el.style.transform =
+        `translate(-50%,-50%) translate3d(${s.x}px, ${s.y}px, ${s.z}px) rotateY(${s.ry}deg) rotateX(${s.rx}deg)`;
+      el.style.filter = `brightness(${s.b})`;
+      el.style.zIndex = 1000 - idx;
+      worldEl.appendChild(el);
+    });
+
+    for (let i = 0; i < 14; i++) {
+      const el = document.createElement('div');
+      el.className = 'voxel-wall';
+      const w = 72 + (i % 3) * 30;
+      const h = 250 + (i % 4) * 55;
+      const z = -50 - i * 36;
+      const x = (i % 2 === 0 ? -1 : 1) * (44 + (i * 19) % 95);
+      const y = -15 + (i % 3) * 16;
+      el.style.transform =
+        `translate(-50%,-50%) translate3d(${x}px, ${y}px, ${z}px) rotateY(${x > 0 ? -26 : 26}deg)`;
+      el.style.filter = `brightness(${0.18 + (i % 3) * 0.10})`;
+      el.style.zIndex = 480 - i;
+      worldEl.appendChild(el);
+    }
+
+    const skySlots = [
+      { x: 20, y: -165, z: -80, w: 46, h: 54 },
+      { x: -12, y: -158, z: -135, w: 38, h: 64 },
+      { x: 34, y: -160, z: -190, w: 42, h: 48 }
+    ];
+    skySlots.forEach(sk => {
+      const sky = document.createElement('div');
+      sky.className = 'sky-patch';
+      if (!ndnvEnabled) sky.style.background = '#7ea8db';
+      sky.style.width = sk.w + 'px';
+      sky.style.height = sk.h + 'px';
+      sky.style.left = '50%';
+      sky.style.top = '50%';
+      sky.style.transform =
+        `translate(-50%,-50%) translate3d(${sk.x}px, ${sk.y}px, ${sk.z}px) rotateX(80deg)`;
+      sky.style.zIndex = 120;
+      worldEl.appendChild(sky);
+    });
+
+    /* ---- ЛОР-ОБЪЕКТЫ ---- */
+    if (grandpaPresent) {
+      const gpa = document.createElement('div');
+      gpa.className = 'obj-3d';
+      gpa.innerHTML = '<div class="grandpa"></div>';
+      gpa.style.transform =
+        `translate(-50%,-50%) translate3d(-8px, 18px, -260px) rotateY(8deg)`;
+      gpa.style.filter = 'brightness(0.72)';
+      worldEl.appendChild(gpa);
+    }
+
+    if (mittenOnFloor) {
+      const mit = document.createElement('div');
+      mit.className = 'obj-3d';
+      mit.innerHTML = '<div class="mitten"></div>';
+      mit.style.transform =
+        `translate(-50%,-50%) translate3d(48px, 148px, -40px) rotateX(78deg) rotateZ(28deg)`;
+      mit.style.filter = 'brightness(0.95) drop-shadow(0 0 10px #7a2320)';
+      worldEl.appendChild(mit);
+    }
+
+    if (eMalina) {
+      const mal = document.createElement('div');
+      mal.className = 'obj-3d';
+      mal.innerHTML = '<div class="berry raspberry"></div>';
+      mal.style.transform =
+        `translate(-50%,-50%) translate3d(-54px, 142px, 10px) rotateX(20deg)`;
+      mal.style.filter = 'brightness(1.15) drop-shadow(0 0 12px #e05a8a)';
+      worldEl.appendChild(mal);
+    }
+
+    if (eKlubnika) {
+      const klu = document.createElement('div');
+      klu.className = 'obj-3d';
+      klu.innerHTML = '<div class="berry strawberry"></div>';
+      klu.style.transform =
+        `translate(-50%,-50%) translate3d(34px, 145px, 20px) rotateX(18deg)`;
+      klu.style.filter = 'brightness(1.15) drop-shadow(0 0 12px #ef4b3c)';
+      worldEl.appendChild(klu);
+    }
+
+    // ЯЙЦЕ-СУЩЕСТВО (картинка пользователя)
+    /* if (eggCreaturePresent) {
+      const egg = document.createElement('div');
+      egg.className = 'obj-3d';
+      egg.innerHTML = '<div class="egg-creature"><div class="egg-legs"><span></span><span></span></div></div>';
+      egg.style.transform =
+        `translate(-50%,-50%) translate3d(12px, 118px, -95px) rotateY(-6deg)`;
+      egg.style.filter = 'brightness(1.02) drop-shadow(0 0 14px rgba(255,230,200,0.25))';
+      worldEl.appendChild(egg);
+    }
+
+    applyDayNightVisuals();
+  } */
+  
+  if (eggCreaturePresent) {
+  const egg = document.createElement('div');
+  egg.className = 'obj-3d';
+  if (eggPhotoData) {
+    egg.innerHTML = '<div class="egg-photo-wrap"><img class="egg-photo" src="' + eggPhotoData + '" alt="egg"></div>';
+  } else {
+    egg.innerHTML = '<div class="egg-creature"><div class="egg-legs"><span></span><span></span></div></div>';
+  }
+  egg.style.transform =
+    `translate(-50%,-50%) translate3d(12px, 118px, -95px) rotateY(-6deg)`;
+  egg.style.filter = 'brightness(1.02) drop-shadow(0 0 14px rgba(255,230,200,0.25))';
+  worldEl.appendChild(egg);
+}
+}
+
+  function renderWorld(){
+    if (freeTravel) {
+      // Свободное путешествие — широкие границы приключения
+      P.x = Math.max(-120, Math.min(120, P.x));
+      P.z = Math.max(-320, Math.min(220, P.z));
+      P.yaw = Math.max(-360, Math.min(360, P.yaw));
+      P.pitch = Math.max(-55, Math.min(55, P.pitch));
+    } else {
+      // Ограниченный режим (как раньше)
+      P.x = Math.max(-36, Math.min(36, P.x));
+      P.z = Math.max(-170, Math.min(110, P.z));
+      P.yaw = Math.max(-46, Math.min(46, P.yaw));
+      P.pitch = Math.max(-34, Math.min(34, P.pitch));
+    }
+
+    worldEl.style.transform =
+      `translateZ(${P.z * 0.44}px) rotateY(${-P.yaw * 0.42}deg) rotateX(${P.pitch * 0.36}deg)`;
+
+    dbgPos.textContent = `${P.x.toFixed(0)}, ${P.y}, ${P.z.toFixed(0)}`;
+    dbgAng.textContent = `${P.yaw.toFixed(0)} / ${P.pitch.toFixed(0)}`;
+    hudPos.textContent = `Позиция: ${P.x.toFixed(0)}, ${P.y}, ${P.z.toFixed(0)}`;
+  }
+
+  /* ================= НДНВ (НАСТОЯЩАЯ ДЕНЬ И НОЧЬ ВРЕМЕНИ) ================= */
+  function updateNDNV(){
+    if (!ndnvEnabled) {
+      twDayNight.textContent = 'ДЕНЬ';
+      twClock.textContent = '06:00';
+      dbgNdnv.textContent = 'DISABLED';
+      dayNightOverlay.style.background = 'rgba(0,0,0,0.12)';
+      document.querySelectorAll('.sky-patch').forEach(s => {
+        s.className = 'sky-patch day';
+        s.style.background = '#7ea8db';
+      });
+      return;
+    }
+
+    dayMinutes = (dayMinutes + 1) % 1440; // 1 игровая минута в секунду (полный цикл 24 мин)
+    const hh = String(Math.floor(dayMinutes / 60)).padStart(2,'0');
+    const mm = String(dayMinutes % 60).padStart(2,'0');
+    twClock.textContent = hh + ':' + mm;
+
+    const hour = dayMinutes / 60;
+    let phase = 'ДЕНЬ';
+    if (hour >= 5 && hour < 7) phase = 'РАССВЕТ';
+    else if (hour >= 7 && hour < 18) phase = 'ДЕНЬ';
+    else if (hour >= 18 && hour < 20) phase = 'ЗАКАТ';
+    else phase = 'НОЧЬ';
+
+    twDayNight.textContent = phase;
+    dbgNdnv.textContent = phase + ' ' + hh + ':' + mm;
+
+    applyDayNightVisuals(hour);
+  }
+
+  function applyDayNightVisuals(hour){
+    if (!ndnvEnabled) return;
+    if (hour === undefined) hour = dayMinutes / 60;
+
+    let overlayAlpha = 0.1;
+    let skyColor = '#7ea8db';
+    let skyClass = 'day';
+    let fogStrength = 0.88;
+    let worldBright = 1.0;
+
+    if (hour >= 5 && hour < 7) {
+      // Рассвет
+      overlayAlpha = 0.25;
+      skyColor = '#d47c54';
+      skyClass = 'dawn';
+      worldBright = 0.82;
+      fogStrength = 0.8;
+    } else if (hour >= 7 && hour < 18) {
+      // День
+      overlayAlpha = 0.08;
+      skyColor = '#7ea8db';
+      skyClass = 'day';
+      worldBright = 1.0;
+      fogStrength = 0.72;
+    } else if (hour >= 18 && hour < 20) {
+      // Закат
+      overlayAlpha = 0.32;
+      skyColor = '#9e4838';
+      skyClass = 'dawn';
+      worldBright = 0.74;
+      fogStrength = 0.85;
+    } else {
+      // Ночь
+      overlayAlpha = 0.68;
+      skyColor = '#0b1026';
+      skyClass = 'night';
+      worldBright = 0.48;
+      fogStrength = 0.96;
+    }
+
+    dayNightOverlay.style.background = `rgba(6, 8, 18, ${overlayAlpha})`;
+    worldEl.style.filter = `brightness(${worldBright})`;
+
+    const fogEl = document.getElementById('fog');
+    if (fogEl) {
+      fogEl.style.background =
+        `radial-gradient(circle at 50% 48%, rgba(20,12,5,0.05) 0%, rgba(5,3,1,${fogStrength}) 72%, #000 100%)`;
+    }
+
+    document.querySelectorAll('.sky-patch').forEach(s => {
+      s.className = 'sky-patch ' + skyClass;
+      s.style.background = skyColor;
+    });
+  }
+
+  /* ================= ДВИЖЕНИЕ + НСД (НАСТОЯЩАЯ СКОРОСТЬ ДВИЖЕНИЯ) ================= */
+  let moveLoop = null;
+  function startMove(dir){
+    keys[dir] = true;
+    if (!moveLoop) {
+      moveLoop = setInterval(() => {
+        // НСД: реальная скорость движения (множитель)
+        const baseSpeed = (keys.sprint ? 2.8 : 1.35) * nsdSpeed * (freeTravel ? 1.35 : 0.95);
+        if (keys.forward) P.z -= baseSpeed * 1.6;
+        if (keys.back)    P.z += baseSpeed * 1.6;
+        if (keys.left)    {
+          P.x -= baseSpeed * 1.4;
+          if (!cameraFeature) P.yaw -= baseSpeed * 0.45;
+        }
+        if (keys.right)   {
+          P.x += baseSpeed * 1.4;
+          if (!cameraFeature) P.yaw += baseSpeed * 0.45;
+        }
+        renderWorld();
+      }, 28);
+    }
+  }
+  function stopMove(dir){
+    keys[dir] = false;
+    if (!keys.forward && !keys.back && !keys.left && !keys.right && moveLoop) {
+      clearInterval(moveLoop);
+      moveLoop = null;
+    }
+  }
+
+  document.querySelectorAll('.dbtn').forEach(btn => {
+    const dir = btn.dataset.move;
+    btn.addEventListener('pointerdown', e => { e.preventDefault(); startMove(dir); });
+    btn.addEventListener('pointerup', () => stopMove(dir));
+    btn.addEventListener('pointerleave', () => stopMove(dir));
+    btn.addEventListener('pointercancel', () => stopMove(dir));
+  });
+
+  document.getElementById('jump-btn').addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if (P.onGround) {
+      P.vy = 12;
+      P.onGround = false;
+      const jumpLoop = setInterval(() => {
+        P.pitch -= P.vy * 0.55;
+        P.vy -= 2.2;
+        if (P.pitch >= 0) {
+          P.pitch = 0;
+          P.vy = 0;
+          P.onGround = true;
+          clearInterval(jumpLoop);
+          renderWorld();
+        }
+        renderWorld();
+      }, 24);
+      showToast("Прыжок (НСД). Выхода всё равно нет.");
+    }
+  });
+
+  window.addEventListener('keydown', e => {
+    if (document.activeElement === cInput) return;
+    const k = e.key.toLowerCase();
+    if (k === 'w' || k === 'arrowup' || k === 'ц') startMove('forward');
+    if (k === 's' || k === 'arrowdown' || k === 'ы') startMove('back');
+    if (k === 'a' || k === 'arrowleft' || k === 'ф') startMove('left');
+    if (k === 'd' || k === 'arrowright' || k === 'в') startMove('right');
+    if (e.key === 'Shift') startMove('sprint');
+    if (k === 'e' || k === 'у') {
+      showToast("Е — малина | Е — клубника | Яйце-существо ждёт");
+    }
+  });
+  window.addEventListener('keyup', e => {
+    const k = e.key.toLowerCase();
+    if (k === 'w' || k === 'arrowup' || k === 'ц') stopMove('forward');
+    if (k === 's' || k === 'arrowdown' || k === 'ы') stopMove('back');
+    if (k === 'a' || k === 'arrowleft' || k === 'ф') stopMove('left');
+    if (k === 'd' || k === 'arrowright' || k === 'в') stopMove('right');
+    if (e.key === 'Shift') stopMove('sprint');
+  });
+
+  /* ================= КУРСОР ================= */
+  function updateReticlePos(x, y){
+    if (!cursorEnabled) return;
+    reticle.style.left = x + 'px';
+    reticle.style.top = y + 'px';
+  }
+
+  window.addEventListener('mousemove', e => {
+    if (cursorEnabled) {
+      reticle.classList.add('active');
+      updateReticlePos(e.clientX, e.clientY);
+    }
+    if (!cameraFeature) return;
+    if (consoleWin.classList.contains('open') || sysModal.classList.contains('open')) return;
+    if (document.pointerLockElement === document.body || e.buttons === 1) {
+      if (e.movementX !== undefined) {
+        P.yaw += e.movementX * 0.16;
+        P.pitch += e.movementY * 0.12;
+        renderWorld();
+      }
+    }
+  });
+
+  touchZone.addEventListener('click', () => {
+    if (!cameraFeature) return;
+    if (document.pointerLockElement !== document.body && document.body.requestPointerLock) {
+      document.body.requestPointerLock();
+    }
+  });
+
+  document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement === document.body) {
+      showToast("Курсорный обзор активен (ESC — выйти).");
+    }
+  });
+
+  /* ================= СЕНСОРНЫЙ ОБЗОР / КЛИЗМА ================= */
+  let lookPointerId = null;
+  let lastLookX = 0, lastLookY = 0;
+
+  touchZone.addEventListener('pointerdown', e => {
+    if (!cameraFeature) return;
+    if (e.target.closest('#console-window') || e.target.closest('#sys-modal') ||
+        e.target.closest('#dpad') || e.target.closest('#jump-btn')) return;
+    lookPointerId = e.pointerId;
+    lastLookX = e.clientX;
+    lastLookY = e.clientY;
+    touchZone.setPointerCapture(e.pointerId);
+    if (cursorEnabled) updateReticlePos(e.clientX, e.clientY);
+    if (clizmaActive) pulseClizma();
+  });
+
+  touchZone.addEventListener('pointermove', e => {
+    if (cursorEnabled) updateReticlePos(e.clientX, e.clientY);
+    if (!cameraFeature || lookPointerId !== e.pointerId) return;
+    const dx = e.clientX - lastLookX;
+    const dy = e.clientY - lastLookY;
+    lastLookX = e.clientX;
+    lastLookY = e.clientY;
+    P.yaw += dx * 0.22;
+    P.pitch += dy * 0.18;
+    renderWorld();
+    if (clizmaActive) pulseClizma();
+  });
+
+  function endLook(e){
+    if (lookPointerId === e.pointerId) lookPointerId = null;
+  }
+  touchZone.addEventListener('pointerup', endLook);
+  touchZone.addEventListener('pointercancel', endLook);
+
+  /* ================= КЛИЗМА ================= */
+  let clizmaVal = 55;
+  function pulseClizma(){
+    if (!clizmaActive) return;
+    clizmaVal = Math.min(100, clizmaVal + 7);
+    clFill.style.width = clizmaVal + '%';
+    clStatus.textContent = clizmaVal > 90 ? 'OVERLOAD' : 'ACTIVE';
+    clizmaWidget.classList.add('open');
+    clearTimeout(pulseClizma._t);
+    pulseClizma._t = setTimeout(() => {
+      if (!cameraFeature) clizmaWidget.classList.remove('open');
+    }, 2200);
+  }
+
+  /* ================= ПЕРЕКЛЮЧАТЕЛИ ================= */
+  function setCameraFeature(state){
+    cameraFeature = state;
+    dbgCam.textContent = cameraFeature ? 'ON' : 'OFF';
+    if (cameraFeature) {
+      touchZone.classList.add('active');
+      if (clizmaActive) clizmaWidget.classList.add('open');
+    } else {
+      touchZone.classList.remove('active');
+      if (document.pointerLockElement === document.body) document.exitPointerLock();
+    }
+    const btn = document.getElementById('toggle-cam');
+    if (btn) btn.textContent = cameraFeature ? 'ВКЛЮЧЕНА' : 'ВЫКЛЮЧЕНА';
+  }
+
+  function setCursorEnabled(state){
+    cursorEnabled = state;
+    dbgCur.textContent = cursorEnabled ? 'ON' : 'OFF';
+    if (!cursorEnabled) reticle.classList.remove('active');
+    const btn = document.getElementById('toggle-cursor');
+    if (btn) btn.textContent = cursorEnabled ? 'ВКЛЮЧЕН' : 'ВЫКЛЮЧЕН';
+  }
+
+  function setClizmaActive(state){
+    clizmaActive = state;
+    dbgClizma.textContent = clizmaActive ? 'ACTIVE' : 'OFF';
+    if (!clizmaActive) clizmaWidget.classList.remove('open');
+    else if (cameraFeature) clizmaWidget.classList.add('open');
+    const btn = document.getElementById('toggle-clizma');
+    if (btn) btn.textContent = clizmaActive ? 'АКТИВНА' : 'ВЫКЛЮЧЕНА';
+  }
+
+  function setFreeTravel(state){
+    freeTravel = state;
+    dbgTravel.textContent = freeTravel ? 'ON' : 'OFF';
+    const btn = document.getElementById('toggle-travel');
+    if (btn) btn.textContent = freeTravel ? 'ВКЛЮЧЕНО' : 'ВЫКЛЮЧЕНО';
+    if (freeTravel) showToast("Свободное путешествие (приключение): ВКЛ");
+    else showToast("Свободное путешествие: ВЫКЛ");
+    renderWorld();
+  }
+
+  function setNsd(val){
+    nsdSpeed = Math.max(0.25, Math.min(8.0, val));
+    dbgNsd.textContent = nsdSpeed.toFixed(2) + 'x';
+    twSpeed.textContent = nsdSpeed.toFixed(2) + 'x';
+    const btn = document.getElementById('toggle-nsd');
+    if (btn) btn.textContent = nsdSpeed.toFixed(2) + 'x';
+  }
+
+  function setNdnv(state){
+    ndnvEnabled = state;
+    const btn = document.getElementById('toggle-ndnv');
+    if (btn) btn.textContent = ndnvEnabled ? 'ВКЛЮЧЕНО' : 'ВЫКЛЮЧЕНО';
+    if (ndnvEnabled) {
+      showToast("НДНВ (Настоящая День и Ночь Времени): ВКЛ");
+      updateNDNV();
+    } else {
+      showToast("НДНВ: ВЫКЛ (статичный свет)");
+      applyDayNightVisuals(12);
+      worldEl.style.filter = 'brightness(1)';
+      dayNightOverlay.style.background = 'rgba(0,0,0,0.12)';
+      twDayNight.textContent = 'ДЕНЬ';
+      twClock.textContent = '06:00';
+      dbgNdnv.textContent = 'OFF';
+      document.querySelectorAll('.sky-patch').forEach(s => {
+        s.className = 'sky-patch day';
+        s.style.background = '#7ea8db';
+      });
+    }
+  }
+  
+  function setEggPresent(state){
+    eggCreaturePresent = state;
+    dbgEgg.textContent = eggCreaturePresent ? 'PRESENT' : 'ABSENT';
+    const btn = document.getElementById('toggle-egg');
+    if (btn) btn.textContent = eggCreaturePresent ? 'ПРИСУТСТВУЕТ' : 'ОТСУТСТВУЕТ';
+    buildVoxelWorld();
+    renderWorld();
+  }
+  
+  /* ---- ФОТО ЯЙЦА-СУЩЕСТВА ---- */
+let eggPhotoData = null;
+try {
+  eggPhotoData = localStorage.getItem('akfp_egg_photo') || null;
+} catch(e) { eggPhotoData = null; }
+
+function setEggPhoto(dataUrl){
+  eggPhotoData = dataUrl;
+  try {
+    if (dataUrl) localStorage.setItem('akfp_egg_photo', dataUrl);
+    else localStorage.removeItem('akfp_egg_photo');
+  } catch(e) {}
+  buildVoxelWorld();
+  renderWorld();
+  if (dataUrl) showToast("Фото яйца-существа установлено.");
+  else showToast("Фото яйца-существа сброшено.");
+}
+
+document.getElementById('egg-photo-btn').addEventListener('click', () => {
+  document.getElementById('egg-photo-input').click();
+});
+
+document.getElementById('egg-photo-input').addEventListener('change', e => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  if (!file.type.startsWith('image/')) {
+    showToast("Это не изображение.");
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => setEggPhoto(reader.result);
+  reader.onerror = () => showToast("Ошибка чтения файла.");
+  reader.readAsDataURL(file);
+  e.target.value = '';
+});
+  
+  /* ================= ХОТБАР ================= */
+  document.querySelectorAll('.slot[data-item]').forEach(slot => {
+    slot.addEventListener('click', () => {
+      document.querySelectorAll('.slot').forEach(s => s.classList.remove('selected'));
+      slot.classList.add('selected');
+      const item = slot.dataset.item;
+      if (item === 'end') showToast("Блок END. Он не завершает приговор.");
+      else if (item !== 'empty') showToast("Слот: " + item);
+    });
+  });
+
+  /* ================= ТАЙМЕР ЗАПИСИ ================= */
+  let recSec = 37;
+  const maxRec = 8 * 3600 + 6 * 60 + 20;
+  setInterval(() => {
+    if (recSec < maxRec) recSec++;
+    const h = String(Math.floor(recSec / 3600)).padStart(2,'0');
+    const m = String(Math.floor((recSec % 3600) / 60)).padStart(2,'0');
+    recTime.textContent = h + ':' + m;
+  }, 1000);
+
+  /* ================= КОНСОЛЬ ================= */
+  function cPrint(text, cls){
+    const div = document.createElement('div');
+    if (cls) div.className = cls;
+    div.textContent = text;
+    cBody.appendChild(div);
+    cBody.scrollTop = cBody.scrollHeight;
+  }
+
+  function showToast(msg){
+    toastEl.textContent = msg;
+    toastEl.style.display = 'block';
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => toastEl.style.display = 'none', 1900);
+  }
+  
+  /* ================= SDCE — SYSTEM DEBUGGING CONTROL ENVIRONMENT ================= */
+const sdcePanel = document.getElementById('sdce-panel');
+const sdceLog = document.getElementById('sdce-log');
+const sdceTotal = document.getElementById('sdce-total');
+const sdceFilters = { INFO:true, WARN:true, MALF:true, ERR:true, CRIT:true };
+const sdceCounts = { INFO:0, WARN:0, MALF:0, ERR:0, CRIT:0 };
+const sdceLevelClass = {
+  INFO: 'sdce-info', WARN: 'sdce-warn', MALF: 'sdce-malfunc',
+  ERR: 'sdce-err', CRIT: 'sdce-crit'
+};
+const sdceLevelTag = {
+  INFO: '[INFO]', WARN: '[WARNING]', MALF: '[MALFUNCTION]',
+  ERR: '[ERROR]', CRIT: '[CRITICAL]'
+};
+
+function sdceLogEvent(level, msg, src){
+  if (!sdceCounts.hasOwnProperty(level)) level = 'INFO';
+  sdceCounts[level]++;
+  const ts = new Date();
+  const hh = String(ts.getHours()).padStart(2,'0');
+  const mm = String(ts.getMinutes()).padStart(2,'0');
+  const ss = String(ts.getSeconds()).padStart(2,'0');
+  const line = document.createElement('div');
+  line.className = 'sdce-line ' + sdceLevelClass[level];
+  line.dataset.level = level;
+  line.innerHTML = '<span class="ts">' + hh + ':' + mm + ':' + ss + '</span>' +
+                   sdceLevelTag[level] +
+                   (src ? ' <span style="color:#5c7455">(' + src + ')</span>' : '') +
+                   ' ' + msg;
+  sdceLog.appendChild(line);
+  sdceLog.scrollTop = sdceLog.scrollHeight;
+  document.getElementById('cnt-info').textContent = sdceCounts.INFO;
+  document.getElementById('cnt-warn').textContent = sdceCounts.WARN;
+  document.getElementById('cnt-malf').textContent = sdceCounts.MALF;
+  document.getElementById('cnt-err').textContent  = sdceCounts.ERR;
+  document.getElementById('cnt-crit').textContent = sdceCounts.CRIT;
+  const total = sdceCounts.INFO + sdceCounts.WARN + sdceCounts.MALF + sdceCounts.ERR + sdceCounts.CRIT;
+  sdceTotal.textContent = total;
+  document.getElementById('cnt-all').textContent = total;
+  if (sdceFilters[level] === false) line.style.display = 'none';
+  if (level === 'CRIT') {
+    sdcePanel.classList.add('flash-crit');
+    setTimeout(() => sdcePanel.classList.remove('flash-crit'), 650);
+  }
+}
+
+document.querySelectorAll('.sdce-fbtn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const lvl = btn.dataset.lvl;
+    if (lvl === 'ALL') {
+      const anyOff = Object.values(sdceFilters).some(v => v === false);
+      Object.keys(sdceFilters).forEach(k => sdceFilters[k] = anyOff);
+      document.querySelectorAll('.sdce-fbtn').forEach(b => b.classList.toggle('active', anyOff));
+    } else {
+      sdceFilters[lvl] = !sdceFilters[lvl];
+      btn.classList.toggle('active', sdceFilters[lvl]);
+    }
+    sdceLog.querySelectorAll('.sdce-line').forEach(line => {
+      line.style.display = (sdceFilters[line.dataset.level] === false) ? 'none' : '';
+    });
+  });
+});
+
+function sdceShow(state){
+  sdcePanel.classList.toggle('open', state);
+  const btn = document.getElementById('toggle-sdce');
+  if (btn) btn.textContent = state ? 'ВКЛЮЧЕНО' : 'ВЫКЛЮЧЕНО';
+}
+
+/* ---- Перехват системных ошибок JS ---- */
+window.addEventListener('error', e => {
+  if (e && e.message) {
+    sdceLogEvent('CRIT', e.message + ' @ ' + (e.filename || '?') + ':' + (e.lineno || '?'), 'JS');
+  } else if (e && e.target && e.target.tagName) {
+    sdceLogEvent('ERR', 'Ошибка загрузки ресурса: ' + e.target.tagName +
+      ' ' + (e.target.src || e.target.href || ''), 'RESOURCE');
+  }
+}, true);
+
+window.addEventListener('unhandledrejection', e => {
+  sdceLogEvent('CRIT', 'Unhandled Promise Rejection: ' +
+    (e.reason && e.reason.message ? e.reason.message : String(e.reason)), 'PROMISE');
+});
+
+/* ---- Перехват console.warn / console.error ---- */
+(function(){
+  const origWarn = console.warn.bind(console);
+  const origErr  = console.error.bind(console);
+  console.warn = function(){
+    const msg = Array.from(arguments).map(a => (typeof a === 'object' ? JSON.stringify(a) : String(a))).join(' ');
+    sdceLogEvent('WARN', msg, 'CONSOLE');
+    origWarn.apply(console, arguments);
+  };
+  console.error = function(){
+    const msg = Array.from(arguments).map(a => (typeof a === 'object' ? JSON.stringify(a) : String(a))).join(' ');
+    sdceLogEvent('ERR', msg, 'CONSOLE');
+    origErr.apply(console, arguments);
+  };
+})();
+
+/* ---- Диагностика проекта ---- */
+function sdceDiagnose(){
+  // 1) Дубликаты ID
+  ['world','console-window','sys-box','sys-modal','clizma-widget','sdce-panel',
+   'lore-widget','debug-panel','toast','dpad','hotbar'].forEach(id => {
+    const n = document.querySelectorAll('[id="' + id + '"]').length;
+    if (n > 1) sdceLogEvent('ERR', 'Дубликат ID #' + id + ' (' + n + ' шт.) — getElementById вернёт только первый', 'DOM');
+    else if (n === 0) sdceLogEvent('MALF', 'Отсутствует обязательный узел #' + id, 'DOM');
+  });
+
+  // 2) Ключевые элементы
+  const required = [
+    ['world', 'контейнер 3D-мира'],
+    ['console-window', 'окно консоли'],
+    ['sys-box', 'System Control'],
+    ['clizma-widget', 'виджет клизмы'],
+    ['sdce-panel', 'панель SDCE']
+  ];
+  let missing = 0;
+  required.forEach(([id, name]) => {
+    if (!document.getElementById(id)) { missing++; sdceLogEvent('ERR', 'Не найден ' + name + ' (#' + id + ')', 'BOOT'); }
+  });
+  if (missing === 0) sdceLogEvent('INFO', 'Все ключевые узлы проекта найдены.', 'BOOT');
+
+  // 3) Поддержка возможностей
+  if (typeof window.requestAnimationFrame !== 'function') {
+    sdceLogEvent('MALF', 'requestAnimationFrame недоступен — анимации могут не работать.', 'ENV');
+  }
+  if (!('perspective' in document.documentElement.style)) {
+    sdceLogEvent('MALF', 'CSS perspective не поддерживается — 3D-сцена может отображаться неверно.', 'CSS');
+  }
+  if (!('pointerLockElement' in document)) {
+    sdceLogEvent('WARN', 'Pointer Lock API недоступен — курсорный обзор не будет работать.', 'ENV');
+  }
+  try {
+    window.localStorage.setItem('sdce_test', '1');
+    window.localStorage.removeItem('sdce_test');
+  } catch (err) {
+    sdceLogEvent('WARN', 'localStorage недоступен: ' + err.message, 'ENV');
+  }
+  if (navigator && navigator.deviceMemory !== undefined && navigator.deviceMemory < 2) {
+    sdceLogEvent('WARN', 'Мало памяти: deviceMemory=' + navigator.deviceMemory + 'GB', 'ENV');
+  }
+  if (performance && performance.memory) {
+    const used = performance.memory.usedJSHeapSize;
+    const total = performance.memory.jsHeapSizeLimit;
+    const pct = (used / total) * 100;
+    if (pct > 80) sdceLogEvent('WARN', 'JS heap заполнен на ' + pct.toFixed(1) + '%', 'MEM');
+  }
+  sdceLogEvent('INFO', 'Диагностика проекта завершена.', 'BOOT');
+}
+
+/* ---- FPS-монитор (просадки → MALFUNCTION) ---- */
+let sdceLastFrame = performance.now();
+let sdceFrameCount = 0;
+let sdceFps = 60;
+function sdceFpsLoop(){
+  const now = performance.now();
+  sdceFrameCount++;
+  const delta = now - sdceLastFrame;
+  if (delta >= 1000) {
+    sdceFps = Math.round((sdceFrameCount * 1000) / delta);
+    sdceFrameCount = 0;
+    sdceLastFrame = now;
+    if (sdceFps < 20) sdceLogEvent('MALF', 'Низкий FPS: ' + sdceFps, 'PERF');
+  }
+  requestAnimationFrame(sdceFpsLoop);
+}
+
+  setTimeout(() => {
+    if (autorunEnabled) {
+      consoleWin.classList.add('open');
+      cPrint("АКФП OS // System Control", "sys");
+      cPrint("Автозапуск Console: АКТИВЕН | Debugging: ВКЛЮЧЕНА", "sys");
+      cPrint("Термин: АКФП — Абсолютный Конечный Финальный Приговор", "white");
+      cPrint("Состояние: Оставленное Событие. Субъект оставлен в покое. Это хуже.", "warn");
+      cPrint("НОВОЕ: Свободное путешествие (приключение), НСД, НДНВ, Яйце-существо.", "sys");
+      cPrint("Лор: Е-малина, Е-клубника, Дедушка, Варежка (кипела 60 лет и упала на пол).", "sys");
+      cPrint("Выход ядерный/химический/биологический: ОТСУТСТВУЕТ", "err");
+      cPrint("Команды: help | camera feature | travel on/off | nsd 2.5 | ndnv on/off | egg on/off | quit | exit", "dim");
+      
+      sdceShow(true);
+sdceLogEvent('INFO', 'SDCE инициализирован: 5 уровней (INFO/WARN/MALF/ERR/CRIT).', 'BOOT');
+sdceDiagnose();
+sdceFpsLoop();
+      
+      cInput.focus();
+    }
+  }, 1000);
+
+  const cmdMap = {
+    help: () => {
+      cPrint("Доступные команды:", "sys");
+      cPrint("  help             — список команд", "dim");
+      cPrint("  camera feature   — вкл/выкл вращение камеры", "dim");
+      cPrint("  cursor on/off    — курсор (курцу)", "dim");
+      cPrint("  clizma on/off    — клизма", "dim");
+      cPrint("  travel on/off    — свободное путешествие (приключение)", "dim");
+      cPrint("  nsd <число>      — Настоящая Скорость Движения (например: nsd 3)", "dim");
+      cPrint("  ndnv on/off      — Настоящая День и Ночь Времени", "dim");
+      cPrint("  egg on/off       — Яйце-существо", "dim");
+      cPrint("  e-malina / e-klubnika / grandpa / mitten", "dim");
+      cPrint("  quit             — закрыть Debug", "dim");
+      cPrint("  exit             — закрыть Console", "dim");
+      cPrint("  status / event / system / clear", "dim");
+    },
+    "camera feature": () => {
+      setCameraFeature(!cameraFeature);
+      cPrint("Camera feature: " + (cameraFeature ? "ВКЛЮЧЕНА" : "ВЫКЛЮЧЕНА"), "sys");
+    },
+    "cursor on": () => { setCursorEnabled(true); cPrint("Курсор (курцу): ВКЛЮЧЕН", "sys"); },
+    "cursor off": () => { setCursorEnabled(false); cPrint("Курсор (курцу): ВЫКЛЮЧЕН", "sys"); },
+    "clizma on": () => { setClizmaActive(true); cPrint("Клизма: АКТИВНА", "sys"); },
+    "clizma off": () => { setClizmaActive(false); cPrint("Клизма: ВЫКЛЮЧЕНА", "sys"); },
+    "travel on": () => { setFreeTravel(true); cPrint("Свободное путешествие: ВКЛЮЧЕНО (границы расширены)", "sys"); },
+    "travel off": () => { setFreeTravel(false); cPrint("Свободное путешествие: ВЫКЛЮЧЕНО", "warn"); },
+    "ndnv on": () => { setNdnv(true); cPrint("НДНВ: ВКЛЮЧЕНО (реальный цикл день/ночь)", "sys"); },
+    "ndnv off": () => { setNdnv(false); cPrint("НДНВ: ВЫКЛЮЧЕНО", "warn"); },
+    "egg on": () => { setEggPresent(true); cPrint("Яйце-существо: ПРИСУТСТВУЕТ", "sys"); },
+    "egg off": () => { setEggPresent(false); cPrint("Яйце-существо: ОТСУТСТВУЕТ (но смотрит)", "warn"); },
+    "e-malina": () => {
+      eMalina = !eMalina;
+      dbgMal.textContent = eMalina ? 'TRUE' : 'FALSE';
+      cPrint("Е — малина: " + (eMalina ? "АКТИВНА" : "УБРАНА"), "sys");
+      buildVoxelWorld(); renderWorld();
+    },
+    "e-klubnika": () => {
+      eKlubnika = !eKlubnika;
+      dbgKlu.textContent = eKlubnika ? 'TRUE' : 'FALSE';
+      cPrint("Е — клубника: " + (eKlubnika ? "АКТИВНА" : "УБРАНА"), "sys");
+      buildVoxelWorld(); renderWorld();
+    },
+    grandpa: () => {
+      grandpaPresent = !grandpaPresent;
+      dbgGpa.textContent = grandpaPresent ? 'WATCHING' : 'GONE';
+      cPrint("Дедушка: " + (grandpaPresent ? "НАБЛЮДАЕТ" : "ИСЧЕЗ (но он рядом)"), "warn");
+      buildVoxelWorld(); renderWorld();
+    },
+    mitten: () => {
+      mittenOnFloor = !mittenOnFloor;
+      dbgMit.textContent = mittenOnFloor ? 'FLOOR' : 'BOILED_60Y';
+      cPrint("Варежка: кипела " + mittenBoilYears + " лет и " + (mittenOnFloor ? "лежит на полу." : "снова поднята."), "err");
+      buildVoxelWorld(); renderWorld();
+    },
+    quit: () => {
+      debuggingOn = false;
+      debugPanel.style.display = 'none';
+      const dbgBtn = document.getElementById('toggle-debug');
+      if (dbgBtn) dbgBtn.textContent = 'ВЫКЛЮЧЕНА';
+      cPrint("Debug закрыт командой quit.", "warn");
+    },
+    exit: () => {
+      cPrint("Закрытие Console... (выхода из мира нет)", "warn");
+      setTimeout(() => {
+        consoleWin.classList.remove('open');
+        showToast("Console закрыта. Приговор остаётся в силе.");
+      }, 320);
+    },
+    status: () => {
+      cPrint("СТАТУС: ОСТАВЛЕН В ПОКОЕ.", "warn");
+      cPrint("Свободное путешествие: " + (freeTravel ? "ВКЛ" : "ВЫКЛ") +
+             " | НСД: " + nsdSpeed.toFixed(2) + "x | НДНВ: " + (ndnvEnabled ? "ВКЛ" : "ВЫКЛ"), "white");
+      cPrint("Е-малина, Е-клубника, Дедушка, Варежка (60 лет кипела, упала на пол), Яйце-существо.", "white");
+    },
+    event: () => {
+      cPrint("АКФП = Абсолютный Конечный Финальный Приговор", "sys");
+      cPrint("Человек оставлен в покое — это хуже.", "warn");
+    },
+    system: () => {
+      sysModal.classList.add('open');
+      cPrint("Открыто System Control.", "sys");
+    },
+    
+"tiktok on": () => { setTiktokPresent(true); cPrint("TikTok: ВКЛЮЧЁН", "sys"); },
+"tiktok off": () => { setTiktokPresent(false); cPrint("TikTok: ВЫКЛЮЧЕН", "warn"); },
+"chips on": () => { setChipsOpen(true); cPrint("Чипсы: ОТКРЫТЫ", "sys"); },
+"chips off": () => { setChipsOpen(false); cPrint("Чипсы: ЗАКРЫТЫ", "warn"); },
+"cola on": () => { setColaOpen(true); cPrint("Кока-Кола: ОТКРЫТА", "sys"); },
+"cola off": () => { setColaOpen(false); cPrint("Кока-Кола: ПУСТАЯ", "warn"); },
+    
+    "sdce on": () => { sdceShow(true); cPrint("SDCE: ВКЛ", "sys"); },
+"sdce off": () => { sdceShow(false); cPrint("SDCE: ВЫКЛ", "warn"); },
+"sdce diagnose": () => { sdceDiagnose(); cPrint("SDCE: диагностика запущена", "sys"); },
+"sdce clear": () => {
+  sdceLog.innerHTML = '';
+  Object.keys(sdceCounts).forEach(k => sdceCounts[k] = 0);
+  sdceTotal.textContent = '0';
+  document.getElementById('cnt-all').textContent = '0';
+  ['info','warn','malf','err','crit'].forEach(k => {
+    document.getElementById('cnt-' + k).textContent = '0';
+  });
+  cPrint("SDCE: системный лог очищен", "sys");
+},
+"sdce test crit": () => { throw new Error("SDCE test critical — намеренная системная ошибка"); },
+"sdce test warn": () => { console.warn("SDCE test warning"); },
+"sdce test err":  () => { console.error("SDCE test error"); },
+    
+    "egg photo": () => {
+  document.getElementById('egg-photo-input').click();
+  cPrint("Открыт выбор фото для яйца-существа...", "sys");
+},
+"egg photo clear": () => {
+  setEggPhoto(null);
+  cPrint("Фото яйца-существа сброшено.", "warn");
+},
+    
+    "ofcc on":  () => { ofccShow(true);  ofccLoadSource(); cPrint("OFCC: ВКЛ, исходник загружается...", "sys"); },
+"ofcc off": () => { ofccShow(false); cPrint("OFCC: ВЫКЛ", "warn"); },
+"ofcc reload": () => { ofccLoadSource(); cPrint("OFCC: перезагрузка исходника...", "sys"); },
+    
+    clear: () => { cBody.innerHTML = ''; }
+  };
+
+  function runConsole(raw){
+    const input = raw.trim();
+    if (!input) return;
+    cPrint("akfp# " + input, "dim");
+    const lower = input.toLowerCase();
+
+    if (cmdMap[lower]) {
+      cmdMap[lower]();
+      return;
+    }
+    if (lower.startsWith("nsd ")) {
+      const val = parseFloat(lower.slice(4).replace(',', '.'));
+      if (!isNaN(val)) {
+        setNsd(val);
+        cPrint("НСД (Настоящая Скорость Движения) установлена: " + nsdSpeed.toFixed(2) + "x", "sys");
+      } else {
+        cPrint("Ошибка НСД: укажите число (например: nsd 3)", "err");
+      }
+      return;
+    }
+    if (lower === "nsd") {
+      cPrint("НСД сейчас: " + nsdSpeed.toFixed(2) + "x (пример: nsd 2.5)", "sys");
+      return;
+    }
+    if (lower === "travel") {
+      cPrint("Свободное путешествие: " + (freeTravel ? "ВКЛ" : "ВЫКЛ") + " (travel on/off)", "sys");
+      return;
+    }
+    if (lower === "ndnv") {
+      cPrint("НДНВ: " + (ndnvEnabled ? "ВКЛ" : "ВЫКЛ") + " (ndnv on/off)", "sys");
+      return;
+    }
+    if (lower === "egg") {
+      cPrint("Яйце-существо: " + (eggCreaturePresent ? "ПРИСУТСТВУЕТ" : "ОТСУТСТВУЕТ"), "sys");
+      return;
+    }
+    
+    if (lower === "sdce") {
+  cPrint("SDCE: " + (sdcePanel.classList.contains('open') ? "ВКЛ" : "ВЫКЛ") +
+         " | системных событий: " + sdceTotal.textContent, "sys");
+  return;
+}
+    
+    if (lower === "ofcc") {
+  cPrint("OFCC: " + (ofccPanel.classList.contains('open') ? "ВКЛ" : "ВЫКЛ") +
+         " | размер: " + (ofccSize ? ofccSize.textContent : '?'), "sys");
+  return;
+}
+    
+    if (lower === "nuclear exit" || lower === "bio exit" || lower === "chemical exit" || lower === "sudo exit") {
+      cPrint("ОШИБКА: выход отсутствует (нет ядерного, химического, биологического выхода).", "err");
+      return;
+    }
+    cPrint("Неизвестная команда: " + input + " (help)", "err");
+  }
+
+  cInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      runConsole(cInput.value);
+      cInput.value = '';
+    }
+  });
+
+  /* ================= КНОПКИ ================= */
+  document.getElementById('btn-chat').addEventListener('click', () => {
+    consoleWin.classList.toggle('open');
+    if (consoleWin.classList.contains('open')) cInput.focus();
+  });
+
+  document.getElementById('btn-debug').addEventListener('click', () => {
+    debuggingOn = !debuggingOn;
+    debugPanel.style.display = debuggingOn ? 'block' : 'none';
+    const dbgBtn = document.getElementById('toggle-debug');
+    if (dbgBtn) dbgBtn.textContent = debuggingOn ? 'ВКЛЮЧЕНА' : 'ВЫКЛЮЧЕНА';
+  });
+
+  document.getElementById('btn-sys').addEventListener('click', () => {
+    sysModal.classList.add('open');
+  });
+
+  document.getElementById('sys-close').addEventListener('click', () => {
+    sysModal.classList.remove('open');
+  });
+
+  /* ================= SYSTEM CONTROL ================= */
+  const autoBtn = document.getElementById('toggle-autorun');
+  autoBtn.addEventListener('click', () => {
+    autorunEnabled = !autorunEnabled;
+    autoBtn.textContent = autorunEnabled ? 'ВКЛЮЧЁН' : 'ВЫКЛЮЧЕН';
+    showToast("Автозапуск Console: " + (autorunEnabled ? "ВКЛ" : "ВЫКЛ"));
+  });
+
+  const dbgBtn = document.getElementById('toggle-debug');
+  dbgBtn.addEventListener('click', () => {
+    debuggingOn = !debuggingOn;
+    debugPanel.style.display = debuggingOn ? 'block' : 'none';
+    dbgBtn.textContent = debuggingOn ? 'ВКЛЮЧЕНА' : 'ВЫКЛЮЧЕНА';
+  });
+
+  const camBtn = document.getElementById('toggle-cam');
+  camBtn.addEventListener('click', () => {
+    setCameraFeature(!cameraFeature);
+    showToast("Camera feature: " + (cameraFeature ? "ВКЛ" : "ВЫКЛ"));
+  });
+
+  const curBtn = document.getElementById('toggle-cursor');
+  curBtn.addEventListener('click', () => {
+    setCursorEnabled(!cursorEnabled);
+    showToast("Курсор (курцу): " + (cursorEnabled ? "ВКЛ" : "ВЫКЛ"));
+  });
+
+  const clBtn = document.getElementById('toggle-clizma');
+  clBtn.addEventListener('click', () => {
+    setClizmaActive(!clizmaActive);
+    showToast("Клизма: " + (clizmaActive ? "ВКЛ" : "ВЫКЛ"));
+  });
+
+  const travelBtn = document.getElementById('toggle-travel');
+  travelBtn.addEventListener('click', () => setFreeTravel(!freeTravel));
+
+  const nsdBtn = document.getElementById('toggle-nsd');
+  nsdBtn.addEventListener('click', () => {
+    const steps = [0.5, 1, 2, 3.5, 5, 8];
+    const next = steps.find(s => s > nsdSpeed + 0.01) || steps[0];
+    setNsd(next);
+    showToast("НСД: " + nsdSpeed.toFixed(2) + "x");
+  });
+
+  const ndnvBtn = document.getElementById('toggle-ndnv');
+  ndnvBtn.addEventListener('click', () => setNdnv(!ndnvEnabled));
+
+  const eggBtn = document.getElementById('toggle-egg');
+  eggBtn.addEventListener('click', () => setEggPresent(!eggCreaturePresent));
+  
+  const sdceBtn = document.getElementById('toggle-sdce');
+if (sdceBtn) sdceBtn.addEventListener('click', () => {
+  const open = !sdcePanel.classList.contains('open');
+  sdceShow(open);
+});
+
+const ofccBtn = document.getElementById('toggle-ofcc');
+if (ofccBtn) ofccBtn.addEventListener('click', () => {
+  const open = !ofccPanel.classList.contains('open');
+  ofccShow(open);
+  if (open) ofccLoadSource();
+});
+
+  /* ================= ЦИКЛ ================= */
+  let loopCount = 0;
+  setInterval(() => {
+    loopCount++;
+    dbgLoop.textContent = loopCount;
+    xpFill.style.width = (18 + (loopCount % 6) * 9) + '%';
+    if (clizmaActive) {
+      clizmaVal = Math.max(35, clizmaVal - 4);
+      clFill.style.width = clizmaVal + '%';
+      clStatus.textContent = clizmaVal <= 40 ? 'IDLE' : 'ACTIVE';
+    }
+    updateNDNV();
+
+    if (loopCount % 19 === 0) {
+      showToast("АКФП: Свободное путешествие. НСД " + nsdSpeed.toFixed(1) + "x. Яйце-существо смотрит.");
+    }
+  }, 1000);
+  
+if (tiktokPresent) {
+  const tt = document.createElement('div');
+  tt.className = 'obj-3d';
+  tt.innerHTML = '<div class="tiktok-obj"></div>';
+  tt.style.transform =
+    `translate(-50%,-50%) translate3d(-26px, 118px, -72px) rotateY(12deg)`;
+  tt.style.filter = 'brightness(1.05)';
+  worldEl.appendChild(tt);
+}
+
+if (chipsOpen) {
+  const ch = document.createElement('div');
+  ch.className = 'obj-3d';
+  ch.innerHTML = '<div class="chips-obj"></div>';
+  ch.style.transform =
+    `translate(-50%,-50%) translate3d(26px, 142px, -22px) rotateY(-18deg)`;
+  ch.style.filter = 'brightness(1.05)';
+  worldEl.appendChild(ch);
+}
+
+if (colaOpen) {
+  const co = document.createElement('div');
+  co.className = 'obj-3d';
+  co.innerHTML = '<div class="cola-obj"></div>';
+  co.style.transform =
+    `translate(-50%,-50%) translate3d(-24px, 140px, -8px) rotateY(16deg)`;
+  co.style.filter = 'brightness(1.05)';
+  worldEl.appendChild(co);
+}
+
+function setTiktokPresent(state){
+  tiktokPresent = state;
+  dbgTiktok.textContent = tiktokPresent ? 'ON' : 'OFF';
+  lwTiktok.textContent = tiktokPresent ? 'активен' : 'выключен';
+  const btn = document.getElementById('toggle-tiktok');
+  if (btn) btn.textContent = tiktokPresent ? 'ВКЛЮЧЁН' : 'ВЫКЛЮЧЕН';
+  buildVoxelWorld(); renderWorld();
+}
+
+function setChipsOpen(state){
+  chipsOpen = state;
+  dbgChips.textContent = chipsOpen ? 'OPEN' : 'CLOSED';
+  lwChips.textContent = chipsOpen ? 'открыты' : 'закрыты';
+  const btn = document.getElementById('toggle-chips');
+  if (btn) btn.textContent = chipsOpen ? 'ОТКРЫТЫ' : 'ЗАКРЫТЫ';
+  buildVoxelWorld(); renderWorld();
+}
+
+function setColaOpen(state){
+  colaOpen = state;
+  dbgCola.textContent = colaOpen ? 'OPEN' : 'EMPTY';
+  lwCola.textContent = colaOpen ? 'открыта' : 'пустая';
+  const btn = document.getElementById('toggle-cola');
+  if (btn) btn.textContent = colaOpen ? 'ОТКРЫТА' : 'ПУСТАЯ';
+  buildVoxelWorld(); renderWorld();
+}
+
+
+
+// В runConsole (перед проверкой nuclear exit):
+if (lower === "tiktok") {
+  cPrint("TikTok: " + (tiktokPresent ? "ВКЛЮЧЁН" : "ВЫКЛЮЧЕН") + " (tiktok on/off)", "sys");
+  return;
+}
+if (lower === "chips") {
+  cPrint("Чипсы: " + (chipsOpen ? "ОТКРЫТЫ" : "ЗАКРЫТЫ") + " (chips on/off)", "sys");
+  return;
+}
+if (lower === "cola") {
+  cPrint("Кока-Кола: " + (colaOpen ? "ОТКРЫТА" : "ПУСТАЯ") + " (cola on/off)", "sys");
+  return;
+}
+
+const tiktokBtn = document.getElementById('toggle-tiktok');
+tiktokBtn.addEventListener('click', () => setTiktokPresent(!tiktokPresent));
+
+const chipsBtn = document.getElementById('toggle-chips');
+chipsBtn.addEventListener('click', () => setChipsOpen(!chipsOpen));
+
+const colaBtn = document.getElementById('toggle-cola');
+colaBtn.addEventListener('click', () => setColaOpen(!colaOpen));
+
+// В setTimeout автозапуска консоли добавить строки:
+cPrint("Новое в лабиринте: TikTok, чипсы, кока-кола.", "sys");
+cPrint("Команды: tiktok on/off | chips on/off | cola on/off", "dim");
+
+// В cmdMap.help добавить:
+cPrint("  tiktok on/off    — TikTok (светящийся экран в коридоре)", "dim");
+cPrint("  chips on/off     — чипсы (пачка на полу)", "dim");
+cPrint("  cola on/off      — кока-кола (бутылка рядом)", "dim");
+
+if (loopCount % 23 === 0) {
+  showToast("АКФП: TikTok светится. Чипсы хрустят. Кока-кола шипит. Никто не выйдет.");
+}
+  
+  buildVoxelWorld();
+  renderWorld();
+  updateNDNV();
+})();
+</script>
+</body>
+</html>
