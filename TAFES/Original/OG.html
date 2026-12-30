@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>TAFES — The Absolute Final End Sentence (OS)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #0a0705; font-family: 'Courier New', monospace; color: #d4a373;
+  }
+  #boot {
+    position: fixed; inset: 0; z-index: 999;
+    background: #000; color: #b8860b;
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+    padding: 30px; font-size: 14px; line-height: 1.6; white-space: pre-wrap;
+    transition: opacity 0.8s;
+  }
+  #boot.hidden { opacity: 0; pointer-events: none; }
+  #os {
+    width: 100%; height: 100%; position: relative;
+    display: grid;
+    grid-template-rows: 34px 1fr 78px;
+    background:
+      radial-gradient(circle at 50% 35%, #241408 0%, #0d0703 75%);
+  }
+  #topbar {
+    display: flex; justify-content: space-between; align-items: center;
+    background: #140c06; border-bottom: 2px solid #4a2e16;
+    padding: 0 12px; font-size: 12px; letter-spacing: 1px;
+    color: #e0b070;
+  }
+  #topbar .badge {
+    border: 1px solid #6b4522; padding: 2px 8px; background: #1e1209;
+  }
+  #workspace {
+    position: relative; overflow: hidden;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 12px;
+  }
+  /* Имитация вида из скриншота (деревянный лабиринт) + терминал ОС */
+  .wood-layer {
+    position: absolute; inset: 0;
+    background:
+      repeating-linear-gradient(90deg, rgba(30,16,7,0.55) 0 28px, rgba(68,40,16,0.55) 28px 56px),
+      repeating-linear-gradient(0deg, rgba(12,7,3,0.6) 0 18px, rgba(42,24,10,0.6) 18px 36px);
+    filter: brightness(0.45) contrast(1.15);
+    z-index: 0;
+  }
+  .corridor {
+    position: absolute; width: 120px; height: 190%;
+    left: 50%; top: -45%; transform: translateX(-50%) perspective(400px) rotateX(8deg);
+    background: linear-gradient(90deg, #1a0d05, #5c3819 30%, #140a04 50%, #5c3819 70%, #1a0d05);
+    opacity: 0.55; z-index: 1;
+  }
+  #console {
+    position: relative; z-index: 5;
+    width: min(92%, 720px); height: 78%;
+    background: rgba(8, 5, 2, 0.86);
+    border: 2px solid #7a4f23;
+    box-shadow: 0 0 24px rgba(0,0,0,0.9), inset 0 0 18px rgba(120,70,20,0.25);
+    display: flex; flex-direction: column;
+  }
+  #console-header {
+    background: #2b180a; border-bottom: 1px solid #6b4522;
+    padding: 4px 10px; font-size: 11px; color: #f0c080;
+    display: flex; justify-content: space-between;
+  }
+  #log {
+    flex: 1; overflow-y: auto; padding: 10px;
+    font-size: 13px; line-height: 1.45; white-space: pre-wrap;
+    color: #d9b382;
+  }
+  #log .sys { color: #ffb347; }
+  #log .err { color: #ff5e5e; }
+  #log .ok  { color: #8fdc7a; }
+  #log .dim { color: #8a6c4a; }
+  #input-line {
+    display: flex; border-top: 1px solid #6b4522; background: #120a04;
+  }
+  #input-line span { padding: 7px 8px; color: #ffb347; font-weight: bold; }
+  #cmd {
+    flex: 1; background: transparent; border: none; outline: none;
+    color: #f5deb3; font-family: inherit; font-size: 13px; padding: 7px 4px;
+  }
+  /* Нижняя панель в стиле хотбара Minecraft */
+  #hotbar {
+    display: flex; justify-content: center; align-items: center; gap: 4px;
+    background: #120b05; border-top: 2px solid #543418; padding: 6px 10px;
+  }
+  .slot {
+    width: 46px; height: 46px; background: #2a1a0d; border: 2px solid #5a3a1c;
+    display: flex; flex-direction: column; justify-content: space-between; align-items: center;
+    font-size: 10px; color: #fff; padding: 2px; cursor: pointer;
+    position: relative;
+  }
+  .slot.active { border-color: #fff; box-shadow: 0 0 8px #ffb347; }
+  .slot .ico { font-size: 18px; line-height: 1; }
+  .slot .cnt { align-self: flex-end; text-shadow: 1px 1px 0 #000; color: #f0e0c0; }
+  #status-bar {
+    position: absolute; bottom: 84px; left: 50%; transform: translateX(-50%);
+    width: 320px; height: 8px; background: #220e0e; border: 1px solid #000;
+    z-index: 6;
+  }
+  #status-fill {
+    height: 100%; width: 100%;
+    background: linear-gradient(90deg, #b22222, #ff4500);
+  }
+  #toast {
+    position: fixed; top: 44px; left: 50%; transform: translateX(-50%);
+    background: #1c1007; border: 1px solid #8b5a2b; color: #ffd28a;
+    padding: 6px 14px; font-size: 12px; z-index: 1000; display: none;
+  }
+</style>
+</head>
+<body>
+
+<div id="boot"></div>
+
+<div id="os" style="display:none">
+  <div id="topbar">
+    <div class="badge" id="pos">Позиция: 2, -60, 26</div>
+    <div>TAFES OS v1.0 — THE ABSOLUTE FINAL END SENTENCE</div>
+    <div class="badge" id="clock">08:06</div>
+  </div>
+
+  <div id="workspace">
+    <div class="wood-layer"></div>
+    <div class="corridor"></div>
+    <div id="status-bar"><div id="status-fill"></div></div>
+
+    <div id="console">
+      <div id="console-header">
+        <span>TAFES://root@end_sentence</span>
+        <span id="pid">PID 4040</span>
+      </div>
+      <div id="log"></div>
+      <div id="input-line">
+        <span>root@tafes:~#</span>
+        <input id="cmd" autocomplete="off" spellcheck="false" placeholder="введите команду (help)...">
+      </div>
+    </div>
+  </div>
+
+  <div id="hotbar">
+    <div class="slot" data-cmd="torch"><div class="ico">🕯</div><div class="cnt">62</div></div>
+    <div class="slot" data-cmd="water"><div class="ico">💧</div><div class="cnt">61</div></div>
+    <div class="slot" data-cmd="food"><div class="ico">🍖</div><div class="cnt">62</div></div>
+    <div class="slot" data-cmd="sword"><div class="ico">🗡</div><div class="cnt"></div></div>
+    <div class="slot" data-cmd="planks"><div class="ico">🪵</div><div class="cnt">64</div></div>
+    <div class="slot" data-cmd="slab"><div class="ico">🪵</div><div class="cnt">63</div></div>
+    <div class="slot" data-cmd="log"><div class="ico">🪵</div><div class="cnt">64</div></div>
+    <div class="slot active" data-cmd="empty"><div class="ico"></div><div class="cnt"></div></div>
+    <div class="slot" data-cmd="end"><div class="ico">⬜</div><div class="cnt">54</div></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(function(){
+  const bootEl = document.getElementById('boot');
+  const osEl = document.getElementById('os');
+  const logEl = document.getElementById('log');
+  const cmdEl = document.getElementById('cmd');
+  const clockEl = document.getElementById('clock');
+  const posEl = document.getElementById('pos');
+  const statusFill = document.getElementById('status-fill');
+  const toastEl = document.getElementById('toast');
+
+  const bootLines = [
+    "TAFES BIOS (The Absolute Final End Sentence) v1.0",
+    "Инициализация деревянного лабиринта...",
+    "Позиция зафиксирована: X=2, Y=-60, Z=26",
+    "Загрузка ядра END_SENTENCE... [OK]",
+    "Монтирование /dev/wood ... [OK]",
+    "Проверка инвентаря: 9 слотов... [OK]",
+    "Время системы: 08:06",
+    "Запуск оболочки root@tafes...",
+    ""
+  ];
+
+  let i = 0;
+  function bootType(){
+    if (i < bootLines.length) {
+      bootEl.textContent += bootLines[i] + "\n";
+      i++;
+      setTimeout(bootType, 260);
+    } else {
+      setTimeout(() => {
+        bootEl.classList.add('hidden');
+        osEl.style.display = 'grid';
+        setTimeout(() => bootEl.remove(), 900);
+        initOS();
+      }, 500);
+    }
+  }
+  bootType();
+
+  function print(text, cls){
+    const div = document.createElement('div');
+    if (cls) div.className = cls;
+    div.textContent = text;
+    logEl.appendChild(div);
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  function showToast(msg){
+    toastEl.textContent = msg;
+    toastEl.style.display = 'block';
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => toastEl.style.display = 'none', 1400);
+  }
+
+  function initOS(){
+    print("TAFES OS готова. Введите 'help' для списка команд.", "ok");
+    print("Текущая позиция: 2, -60, 26 | Время: 08:06", "dim");
+    cmdEl.focus();
+
+    const commands = {
+      help: () => {
+        print("Доступные команды:", "sys");
+        print("  help      — список команд");
+        print("  pos       — координаты");
+        print("  time      — системное время");
+        print("  ls        — файлы TAFES");
+        print("  cat end   — финальное предложение");
+        print("  clear     — очистить консоль");
+        print("  reboot    — перезагрузка ОС");
+        print("  exit      — завершение (Абсолютный конец)");
+      },
+      pos: () => print("Позиция: 2, -60, 26 (деревянный лабиринт, глубина -60)", "sys"),
+      time: () => print("Системное время: " + clockEl.textContent, "sys"),
+      ls: () => {
+        print("drwxr-xr-x  end_sentence/", "dim");
+        print("-rw-r--r--  absolute_final.txt", "dim");
+        print("-rw-r--r--  wood_labyrinth.map", "dim");
+        print("-rw-r--r--  tafes.core", "dim");
+      },
+      "cat end": () => {
+        print("THE ABSOLUTE FINAL END SENTENCE:", "ok");
+        print("«Лабиринт не имеет выхода, пока ты не назовёшь его концом.»", "sys");
+      },
+      clear: () => { logEl.innerHTML = ""; },
+      reboot: () => {
+        print("Перезагрузка TAFES OS...", "err");
+        setTimeout(() => location.reload(), 600);
+      },
+      exit: () => {
+        print("Завершение сеанса...", "err");
+        statusFill.style.width = "0%";
+        setTimeout(() => {
+          document.body.innerHTML = "<div style='display:flex;width:100%;height:100%;align-items:center;justify-content:center;background:#000;color:#b8860b;font-family:Courier New;font-size:18px;text-align:center;padding:20px'>THE ABSOLUTE FINAL END SENTENCE<br><br>Система остановлена.</div>";
+        }, 900);
+      }
+    };
+
+    function runCommand(raw){
+      const input = raw.trim();
+      if (!input) return;
+      print("root@tafes:~# " + input, "dim");
+
+      const lower = input.toLowerCase();
+      if (commands[lower]) {
+        commands[lower]();
+      } else if (lower.startsWith("cat ")) {
+        const file = lower.slice(4);
+        if (file === "end" || file === "absolute_final.txt") commands["cat end"]();
+        else print("cat: " + file + ": Нет такого файла", "err");
+      } else if (lower.startsWith("echo ")) {
+        print(input.slice(5), "sys");
+      } else {
+        print("Команда не найдена: " + input + " (введите help)", "err");
+      }
+    }
+
+    cmdEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        runCommand(cmdEl.value);
+        cmdEl.value = "";
+      }
+    });
+
+    // Клик по слотам хотбара
+    document.querySelectorAll('.slot').forEach(slot => {
+      slot.addEventListener('click', () => {
+        document.querySelectorAll('.slot').forEach(s => s.classList.remove('active'));
+        slot.classList.add('active');
+        const c = slot.dataset.cmd;
+        showToast("Слот: " + c);
+        if (c === "end") print("Активирован блок END (54 шт.) — финальная точка близка.", "sys");
+        else if (c === "sword") print("Меч взят в руку.", "dim");
+        else if (c && c !== "empty") print("Выбран предмет: " + c, "dim");
+      });
+    });
+
+    // Часы (старт 08:06, идут)
+    let seconds = 8 * 3600 + 6 * 60;
+    setInterval(() => {
+      seconds = (seconds + 1) % 86400;
+      const h = String(Math.floor(seconds / 3600)).padStart(2, '0');
+      const m = String(Math.floor((seconds % 3600) / 60)).padStart(2, '0');
+      clockEl.textContent = h + ":" + m;
+    }, 1000);
+
+    // Небольшое обновление координат для атмосферы
+    let posTick = 0;
+    setInterval(() => {
+      posTick++;
+      const y = -60 + Math.round(Math.sin(posTick / 3) * 0);
+      posEl.textContent = `Позиция: 2, ${y}, 26`;
+    }, 2000);
+  }
+})();
+</script>
+</body>
+</html>
