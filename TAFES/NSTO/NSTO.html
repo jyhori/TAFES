@@ -1,0 +1,149 @@
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TAFES OS</title>
+<style>
+  body {
+    margin: 0;
+    background: #0a0a0a;
+    color: #00ff9d;
+    font-family: 'Courier New', monospace;
+    overflow: hidden;
+    user-select: none;
+  }
+  #boot {
+    position: fixed;
+    inset: 0;
+    background: #000;
+    padding: 20px;
+    box-sizing: border-box;
+    white-space: pre-wrap;
+    font-size: 14px;
+    z-index: 10;
+  }
+  #desktop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(circle at center, #1a2a1a 0%, #050505 100%);
+  }
+  .icon {
+    position: absolute;
+    width: 80px;
+    text-align: center;
+    color: #00ff9d;
+    font-size: 12px;
+    cursor: pointer;
+    padding: 8px;
+    border: 1px solid transparent;
+  }
+  .icon:hover {
+    border: 1px solid #00ff9d;
+    background: rgba(0,255,157,0.1);
+  }
+  .icon .glyph {
+    font-size: 28px;
+    display: block;
+    margin-bottom: 4px;
+  }
+  #taskbar {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 34px;
+    background: #001a10;
+    border-top: 1px solid #00ff9d;
+    display: flex;
+    align-items: center;
+    padding: 0 10px;
+    font-size: 12px;
+    z-index: 20;
+  }
+  #clock {
+    margin-left: auto;
+  }
+  #final-sentence {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 22px;
+    color: #ff0055;
+    text-shadow: 0 0 12px #ff0055;
+    display: none;
+    z-index: 30;
+    text-align: center;
+    letter-spacing: 2px;
+  }
+</style>
+</head>
+<body>
+
+<div id="boot"></div>
+
+<div id="desktop">
+  <div class="icon" style="top:20px; left:20px;" onclick="openTerminal()">
+    <span class="glyph">▣</span>Terminal
+  </div>
+  <div class="icon" style="top:20px; left:120px;" onclick="showSentence()">
+    <span class="glyph">⚠</span>TAFES.exe
+  </div>
+  <div id="final-sentence">THE ABSOLUTE FINAL END SENTENCE</div>
+</div>
+
+<div id="taskbar">
+  <span>TAFES OS v1.0</span>
+  <span id="clock">--:--:--</span>
+</div>
+
+<script>
+const bootLines = [
+  "TAFES BIOS v2.4 ... OK",
+  "Memory check: 65536 KB ... OK",
+  "Loading kernel: /tafes/core.sys ...",
+  "Mounting /dev/end ...",
+  "Initializing final sentence parser...",
+  "WARNING: The Absolute Final End Sentence is active.",
+  "Starting TAFES OS..."
+];
+
+let i = 0;
+const bootEl = document.getElementById('boot');
+
+function typeBoot() {
+  if (i < bootLines.length) {
+    bootEl.textContent += bootLines[i] + "\n";
+    i++;
+    setTimeout(typeBoot, 450);
+  } else {
+    setTimeout(() => {
+      bootEl.style.display = 'none';
+      document.getElementById('desktop').style.display = 'block';
+      updateClock();
+      setInterval(updateClock, 1000);
+    }, 600);
+  }
+}
+typeBoot();
+
+function updateClock() {
+  const d = new Date();
+  document.getElementById('clock').textContent =
+    d.toTimeString().slice(0, 8);
+}
+
+function openTerminal() {
+  alert("TAFES Terminal: access denied by The Absolute Final End Sentence.");
+}
+
+function showSentence() {
+  const el = document.getElementById('final-sentence');
+  el.style.display = 'block';
+  setTimeout(() => el.style.display = 'none', 3000);
+}
+</script>
+
+</body>
+</html>
